@@ -1,6 +1,6 @@
 # Hermod QA instrument map
 
-Rescanned 2026-11-27 after exercising the local content bench. PostgreSQL-backed CI is separate.
+Rescanned 2026-11-28 after exercising the local content bench on loopback port `18210`. PostgreSQL-backed CI is separate.
 
 | Phase | Verified mechanism | Grade |
 |---|---|---|

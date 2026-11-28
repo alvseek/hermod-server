@@ -6,8 +6,8 @@ Two tables, two shapes:
     One project-context entry, addressed by its ``uuid``, which the store assigns at insert.
     ``theme`` is the markdown backend's filename stem and is now only a display name: the
     theme is how an agent recognizes which row it means in a listing, never how the store is
-    addressed. ``content_summary`` and ``tags`` are the one-line summary and the tags the
-    frontmatter carries; ``full_content`` is the whole document.
+    addressed. ``content_summary`` and ``tags`` are listing metadata; ``full_content`` is
+    the entry body. Imported Markdown documents can retain their original file header.
 ``OrientationMap``
     The project's orientation map, one per project, stored whole — the file the markdown
     backend would have written, frontmatter included.

@@ -1,14 +1,8 @@
 """Fidelity: server diagnostics match the overlay's standalone compiler.
 
-What is compared is **mechanic accounting**, not the composed text: the two sides deliberately
-compose different backend documents once the project store exists (the compiler writes the
-markdown mechanics into an installed command, the server writes the store's ops into a served
-prompt). So the check pins the three things that must match whatever backend each side uses:
-
-1. **the components inlined** — the compiler reports them; the loader exposes them;
-2. **the ops the body references** — read out of each side's composed text, with the mechanics
-   section stripped, so the backend's own additions cannot mask a body that changed;
-3. **that a section was substituted at all** — the marker is gone from both.
+The installed command is Markdown; the server renders DB. Compare served text and
+components against an independent DB composition. Check unresolved operations on both
+backends; a Markdown-only component need not appear in a served prompt.
 """
 
 from __future__ import annotations
@@ -19,9 +13,10 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
+from procedure_composer import FileSource, compose
 
 from hermod.content import loader as loader_mod
-from hermod.content.loader import _OP_RE, ContentLoader, ContentSource, _body_without_mechanics
+from hermod.content.loader import ContentLoader, ContentSource
 
 ROOT = Path(__file__).resolve().parents[1]
 CONTENT = ROOT / "agent-memory-project"
@@ -55,24 +50,25 @@ def compiler_reports(tmp_path_factory) -> dict:
     return reports
 
 
-def test_the_same_components_are_inlined(loader: ContentLoader, compiler_reports: dict) -> None:
-    """The server must pull in exactly what the overlay's own compiler pulls in."""
-    for name, report in compiler_reports.items():
-        assert loader.components_used(name) == report.components, name
-    # Without this the comparison could pass while proving nothing: every procedure here would
-    # have to inline nothing, and a silent inliner would look identical to a faithful one.
-    compared = [name for name, report in compiler_reports.items() if report.components]
-    assert compared, "no procedure inlined a component, so nothing was actually compared"
+@pytest.fixture(scope="module")
+def db_compositions(compiler_reports: dict) -> dict:
+    source = FileSource(CONTENT)
+    return {name: compose(name, "db", source) for name in compiler_reports}
 
 
-def test_the_same_ops_are_referenced(loader: ContentLoader, compiler_reports: dict) -> None:
-    """The bodies agree on which ops they ask for, whatever backend each side composed onto."""
-    compiler = _overlay_compiler()
-    marker = compiler._seam.STORAGE_MARKER
-    for name, report in compiler_reports.items():
-        served = loader.get_prompt(name)
-        body_ops = sorted(set(_OP_RE.findall(_body_without_mechanics(served, marker))))
-        assert body_ops == report.referenced_ops, name
+def _component_names(result):
+    return list(dict.fromkeys(Path(span.path).stem for span in result.spans
+                              if span.kind == "component"))
+
+
+def test_the_same_components_are_inlined(loader: ContentLoader, db_compositions: dict) -> None:
+    for name, result in db_compositions.items():
+        assert loader.components_used(name) == _component_names(result), name
+
+
+def test_served_text_matches_db_composition(loader: ContentLoader, db_compositions: dict) -> None:
+    for name, result in db_compositions.items():
+        assert loader.get_prompt(name) == result.text, name
 
 
 def test_both_substitute_a_mechanics_section(loader: ContentLoader, compiler_reports: dict) -> None:
@@ -97,7 +93,7 @@ def test_no_served_prompt_leaves_an_op_unresolved(
         assert loader.unresolved_ops(name) == [], name
 
 
-def test_the_check_can_fail(monkeypatch, loader: ContentLoader, compiler_reports: dict) -> None:
+def test_the_check_can_fail(monkeypatch, loader: ContentLoader, db_compositions: dict) -> None:
     """Removing component spans must make the accounting differ from the compiler."""
     original = loader_mod.compose_procedure
 
@@ -110,7 +106,7 @@ def test_the_check_can_fail(monkeypatch, loader: ContentLoader, compiler_reports
     monkeypatch.setattr(loader_mod, "compose_procedure", without_component_spans)
     diverged = [
         name
-        for name, report in compiler_reports.items()
-        if loader.components_used(name) != report.components
+        for name, result in db_compositions.items()
+        if loader.components_used(name) != _component_names(result)
     ]
     assert diverged, "the fidelity comparison did not notice a silent inliner"

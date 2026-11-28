@@ -95,8 +95,8 @@ EntryTheme = Annotated[
 EntryContent = Annotated[
     str,
     Field(
-        description="Complete filled-in project-context document including frontmatter, "
-        "without the template_version stamp. Maximum 1000 lines; split larger topics."
+        description="Filled-in project-context body, without the Markdown file header "
+        "or template version. Maximum 1000 lines; split larger topics."
     ),
 ]
 EntryStamp = Annotated[
@@ -109,8 +109,8 @@ EntryStamp = Annotated[
 EntrySummary = Annotated[
     str,
     Field(
-        description="Required nonblank authored one-line description of this entry, taken "
-        "from its frontmatter; listings show this summary without fetching its body."
+        description="Required nonblank one-line description shown in listings. "
+        "Supply it as a record field, not as YAML in the body."
     ),
 ]
 EntryTags = Annotated[
@@ -431,8 +431,8 @@ def _register_store(mcp: FastMCP, service: ContextService) -> None:
 
         Read `project-context-template` first and pass the `template_version` stamp it carries: it
         is a gate, not content, and no stored entry carries it. `theme` names the entry for a
-        reader, while reading and writing are by `uuid` and never by theme. `content` is the whole
-        document, frontmatter included, minus that stamp. `content_summary` is required, since it
+        reader, while reading and writing are by `uuid` and never by theme. `content` is the
+        entry body without a Markdown file header. `content_summary` is required, since it
         is the line a listing shows beside the theme. No theme is checked here, so list first and
         create only when nothing already covers it. Every later read or change of the entry goes
         through Munnin, by the uuid this returns.

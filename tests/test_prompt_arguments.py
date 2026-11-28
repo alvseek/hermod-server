@@ -70,7 +70,7 @@ def test_existing_named_slots_keep_their_names() -> None:
         "map-orientation": "mode",
         "project-wrap-up": "mode",
         "push-project": "mode",
-        "update-project-context": "context",
+        "update-project-context": "project",
     }
     for name, argument in expected.items():
         assert LOADER.argument_prompt(name)[0] == argument

@@ -7,14 +7,10 @@ files once and writes the two tables.
 
 Four things it does deliberately:
 
-- **The whole file is the entry's content.** Hermod's contract says an entry document is the
-  file, frontmatter included, and the template's fenced block contains that frontmatter. Munnin's
-  importer strips it instead, because its columns carry everything a record's reader needs. Copying
-  that behaviour here would quietly drop the frontmatter from every entry and from every document
-  read back out again.
-- **`description` and `tags` are read *out* of that frontmatter as well**, because they are the
-  frontmatter the context index line renders. The content keeps them too; the columns are a
-  projection, not a replacement.
+- **Imports preserve the original document**, including any Markdown file header. Unlike a
+  new DB-authored body, an imported file may contain additional, unrecognized metadata.
+- **The listing reads record fields.** Initialize the description and tags from the file
+  header. Subsequent DB edits use those record fields, not the imported copy.
 - **The directory names the project, never the frontmatter.** The path is the addressing the
   markdown backend itself uses (`[project-name]`), so a file whose frontmatter disagrees is
   imported under its directory and reported, rather than having the disagreement resolved silently.
@@ -161,10 +157,9 @@ def _dates(meta: dict[str, object], path: Path) -> tuple[str, str]:
     orders by these columns (every read is a filtered list ordered by scope and theme), so
     normalising them would be inventing precision the files never had.
     """
-    created = str(meta.get("created") or "").strip() or _mtime_iso(path)
-    modified = (
-        str(meta.get("updated") or meta.get("last_full_scan") or "").strip() or created
-    )
+    mtime = _mtime_iso(path)
+    created = str(meta.get("created") or "").strip() or mtime
+    modified = str(meta.get("updated") or meta.get("last_full_scan") or "").strip() or mtime
     return created, modified
 
 

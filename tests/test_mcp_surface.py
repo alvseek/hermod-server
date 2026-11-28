@@ -111,7 +111,7 @@ async def test_task_workflow_authoring_reaches_prompt_and_tool(mcp: FastMCP) -> 
     assert marker in text
     assert "$ARGUMENTS" not in text
     assert "/components/" not in text
-    assert "Follow `/update-project-context` Steps 3–7" in text
+    assert "Start at Step 3 of `/update-project-context`" in text
     assert "Wait for explicit approval before saving" in text
 
 

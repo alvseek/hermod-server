@@ -14,10 +14,12 @@ import pytest
 
 from hermod.data_entities.project_context import ContextScope
 from hermod.data_migrations.markdown_importer import (
+    EntrySource,
     discover,
     frontmatter,
     import_markdown,
     main,
+    parse_entry,
 )
 from hermod.data_repositories.record_project_repository import RecordProjectRepository
 from tests.valaskjalf_schema import make_store
@@ -109,6 +111,22 @@ def test_frontmatter_reads_scalars_and_inline_lists() -> None:
 def test_frontmatter_is_empty_without_a_block_or_when_unterminated() -> None:
     assert frontmatter(BARE) == {}
     assert frontmatter("---\nproject: x\n\n# Body\n") == {}
+
+
+@pytest.mark.parametrize(
+    ("text", "created", "modified"),
+    [
+        (ENTRY, "2026-01-02", "2026-03-04"),
+        (ENTRY.replace('updated: "2026-03-04"\n', ""), "2026-01-02", "2026-10-01T00:00:00+00:00"),
+        (BARE, "2026-10-01T00:00:00+00:00", "2026-10-01T00:00:00+00:00"),
+    ],
+)
+def test_entry_dates_fall_back_independently_to_mtime(tmp_path, text, created, modified):
+    path = tmp_path / "alpha.md"
+    _write(path, text)
+    os.utime(path, (1790812800, 1790812800))
+    entry = parse_entry(EntrySource(path, "proj-a", ContextScope.shared))
+    assert (entry.created_date, entry.modified_date) == (created, modified)
 
 
 # --- discovery -----------------------------------------------------------------------

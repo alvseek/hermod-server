@@ -186,12 +186,12 @@ class ContextService:
 
         Blank is refused rather than stored, the shape the memory layer's own insert uses: an
         entry nobody can tell apart from its neighbours is what the requirement exists to
-        prevent, and the wording of the field is the document's own frontmatter line.
+        prevent.
         """
         if not content_summary.strip():
             raise ValueError(
                 "content_summary is required: pass the one line the listing shows beside the "
-                "theme, taken from the document's frontmatter"
+                "theme"
             )
 
     def _refuse_stale_template(self, template: str, declared: str | None) -> None:

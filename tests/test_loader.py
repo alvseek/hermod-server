@@ -1,8 +1,7 @@
 """The loader serves the trimmed overlay and composes it the way the compiler does.
 
-The counts here are facts about `agent-memory-project` at the pin this repo carries, not
-constants someone liked: eight of its ten procedures, two templates, and every `§ op` a served
-prompt references defined by the backend document it composes onto.
+Cover the pinned overlay's procedure and resource inventory and ensure every `§ op` a
+served prompt references is defined by the backend document it composes onto.
 """
 
 from __future__ import annotations
@@ -18,6 +17,7 @@ CONTENT = ROOT / "agent-memory-project"
 
 SERVED = [
     "add-coding-reasoning",
+    "anchor-coding-memory",
     "awaken-coder",
     "load-project-context",
     "map-orientation",
@@ -142,8 +142,10 @@ def test_the_exclusions_are_absent_and_unreachable(loader: ContentLoader) -> Non
             loader.get_prompt(name)
 
 
-def test_two_templates_are_served(loader: ContentLoader) -> None:
-    assert loader.list_resources() == ["orientation-map-template", "project-context-template"]
+def test_overlay_resources_are_served(loader: ContentLoader) -> None:
+    assert loader.list_resources() == [
+        "coding-anchor-installer", "orientation-map-template", "project-context-template",
+    ]
 
 
 def test_an_unknown_prompt_raises(loader: ContentLoader) -> None:
@@ -225,6 +227,8 @@ def test_a_resource_is_served_verbatim(loader: ContentLoader) -> None:
 def test_the_served_templates_carry_a_version_stamp(loader: ContentLoader) -> None:
     """Every served template must carry a stamp: it is what a store write has to declare."""
     for name in loader.list_resources():
+        if name == "coding-anchor-installer":  # Executable resource, never used in a store write.
+            continue
         stamp = loader.template_version(name)
         assert stamp, f"template {name!r} carries no template_version stamp"
 

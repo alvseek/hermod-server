@@ -8,7 +8,9 @@ register as *static* rather than as a URI template.
 
 from __future__ import annotations
 
+import hashlib
 from pathlib import Path
+from unittest.mock import Mock
 
 import pytest
 from fastmcp import Client, FastMCP
@@ -17,6 +19,8 @@ from hermod.api_mcp.server import INSTRUCTIONS, build_mcp
 from hermod.business_services.awakening_service import AwakeningService
 from hermod.business_services.context_service import ContextService
 from hermod.content.loader import ContentLoader, ContentSource
+from hermod.data_entities.awakening import CodingPattern
+from hermod.data_repositories.project_repository import ProjectRepository
 from hermod.data_repositories.record_project_repository import RecordProjectRepository
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -24,6 +28,7 @@ CONTENT = ROOT / "agent-memory-project"
 
 SERVED = [
     "add-coding-reasoning",
+    "anchor-coding-memory",
     "awaken-coder",
     "load-project-context",
     "map-orientation",
@@ -76,6 +81,7 @@ async def test_a_client_lists_the_served_resources(mcp: FastMCP) -> None:
     async with Client(mcp) as client:
         resources = await client.list_resources()
     assert sorted(r.name for r in resources) == [
+        "coding-anchor-installer",
         "orientation-map-template",
         "project-context-template",
     ]
@@ -194,7 +200,7 @@ async def test_the_store_tools_share_the_face(mcp: FastMCP) -> None:
 
 
 async def test_the_awakening_tool_is_registered_and_refuses_an_empty_set(mcp: FastMCP) -> None:
-    """The face's one *assembled* payload, named here so it cannot be dropped silently.
+    """The coding awakening is named here so it cannot be dropped silently.
 
     Called with no projects it refuses before reading anything, which is what lets this test prove
     the tool is reachable without a database behind it: the guard is the service's first line, so
@@ -209,6 +215,69 @@ async def test_the_awakening_tool_is_registered_and_refuses_an_empty_set(mcp: Fa
         # one out would answer about a different repository than the caller named.
         with pytest.raises(Exception, match="must name one"):
             await client.call_tool("awaken_coder", {"domain": "meta", "projects": [""]})
+
+
+async def test_coding_permanent_layer_projects_the_lane() -> None:
+    repo = Mock(spec=ProjectRepository)
+    patterns = [
+        CodingPattern(
+            uuid="duplicate-b",
+            title="Same title",
+            full_content="**Final Conclusion**: Second.",
+            created_date="2026-02-05T00:00:00+00:00",
+        ),
+        CodingPattern(uuid="untitled", title=None, full_content=None),
+        CodingPattern(
+            uuid="duplicate-a",
+            title="Same title",
+            full_content="Background.\r\n**Final Conclusion**:\r\nFirst,\tthen café.\r\n",
+            created_date="2026-01-01",
+            modified_date="2026-03-04T12:00:00+00:00",
+        ),
+        CodingPattern(
+            uuid="blank",
+            title="Blank conclusion",
+            full_content="**Final Conclusion**:\n\t",
+            modified_date="2026-09-01",
+        ),
+        CodingPattern(
+            uuid="opt-out",
+            title="Opt out",
+            full_content="**Final Conclusion**:  None   DECLARED.",
+            modified_date="2026-10-01",
+        ),
+    ]
+    repo.coding_lane.return_value = patterns
+    mcp = build_mcp(ContentLoader([]), ContextService(lambda: repo), AwakeningService(lambda: repo))
+    expected_content = "### Same title\nFirst, then café.\n\n### Same title\nSecond."
+    expected = {
+        "version": "2026-03-04",
+        "hash": hashlib.sha256(expected_content.encode("utf-8")).hexdigest()[:12],
+        "content": expected_content,
+        "skipped": ["Blank conclusion", "untitled"],
+    }
+    empty = {"version": "", "hash": "e3b0c44298fc", "content": "", "skipped": []}
+    async with Client(mcp) as client:
+        tools = {tool.name: tool for tool in await client.list_tools()}
+        tool = tools["coding_permanent_layer"]
+        assert tool.annotations.read_only_hint is True
+        assert not tool.input_schema.get("properties")
+
+        assert (await client.call_tool("coding_permanent_layer", {})).data == expected
+        repo.coding_lane.return_value = list(reversed(patterns))
+        assert (await client.call_tool("coding_permanent_layer", {})).data == expected
+
+        repo.coding_lane.return_value = patterns[:1]
+        result = (await client.call_tool("coding_permanent_layer", {})).data
+        assert result["version"] == "2026-02-05"
+
+        repo.coding_lane.return_value = patterns[3:]
+        assert (await client.call_tool("coding_permanent_layer", {})).data == {
+            **empty,
+            "skipped": ["Blank conclusion"],
+        }
+        repo.coding_lane.return_value = []
+        assert (await client.call_tool("coding_permanent_layer", {})).data == empty
 
 
 async def test_every_tool_and_parameter_explains_its_contract(mcp: FastMCP) -> None:

@@ -23,6 +23,7 @@ from valaskjalf_workspace_access import HomeAccountNotFound, PostgresWorkspaceAc
 from hermod.app import MCP_MOUNT_PATH, build_app
 from hermod.configuration.config import Config
 from hermod.content.loader import ContentLoader, ContentSource
+from hermod.data_repositories.record_project_repository import CODING_REASONING_TYPE
 from tests.conftest import TEST_ISSUER, auth_for, token_for
 from tests.valaskjalf_schema import make_store
 
@@ -253,3 +254,65 @@ async def test_workspace_selection_revocation_and_recovery(live_server: str, mon
         monkeypatch.setattr(psycopg, "connect", no_database)
         assert (await alice.call_tool("ping", {})).data == "pong"
         assert (await alice.call_tool("read_procedure", {"name": "awaken-coder"})).data["served"]
+
+
+@pytest.mark.postgres
+async def test_coding_permanent_layer_uses_the_authorized_workspace(live_server: str) -> None:
+    import os
+
+    url = os.environ["HERMOD_PG_TEST_URL"]
+    async with Client(live_server, auth=TOKEN) as alice, Client(
+        live_server, auth=token_for("bob")
+    ) as bob:
+        async def layer(client):
+            return (await client.call_tool("coding_permanent_layer", {})).data
+
+        assert await layer(bob) == {
+            "version": "",
+            "hash": "e3b0c44298fc",
+            "content": "",
+            "skipped": [],
+        }
+
+        with psycopg.connect(url) as conn, conn.cursor() as cur:
+            bob_id = cur.execute(
+                "SELECT user_id FROM user_identity WHERE iss = %s AND sub = %s",
+                (TEST_ISSUER, "bob"),
+            ).fetchone()[0]
+            cur.executemany(
+                "INSERT INTO shared_record (uuid, user_id, record_type, title, full_content, "
+                "created_date, modified_date, archived_date, deleted_date) "
+                "VALUES (%s, %s, %s, %s, '**Final Conclusion**: Keep.', "
+                "'2026-01-01', '2026-01-02', %s, %s)",
+                [
+                    ("alice-live", "alvi", CODING_REASONING_TYPE, "Alice", None, None),
+                    ("bob-live", bob_id, CODING_REASONING_TYPE, "Bob", None, None),
+                    ("universal", "alvi", "reasoning", "Universal", None, None),
+                    ("archived", "alvi", CODING_REASONING_TYPE, "Archived", "2026-01-03", None),
+                    ("deleted", "alvi", CODING_REASONING_TYPE, "Deleted", None, "2026-01-03"),
+                ],
+            )
+
+        home = await layer(alice)
+        shared = await layer(bob)
+        assert home["content"] == "### Alice\nKeep."
+        assert shared["content"] == "### Bob\nKeep."
+
+        with psycopg.connect(url) as conn:
+            conn.execute(
+                "INSERT INTO tenant_access (tenant_user_id, member_user_id, granted_date) "
+                "VALUES (%s, 'alvi', '2026-01-01')",
+                (bob_id,),
+            )
+            conn.execute("UPDATE account SET active_user_id = %s WHERE user_id = 'alvi'", (bob_id,))
+        assert await layer(alice) == shared
+
+        with psycopg.connect(url) as conn:
+            conn.execute(
+                "UPDATE tenant_access SET revoked_date = '2026-01-03' "
+                "WHERE tenant_user_id = %s AND member_user_id = 'alvi'",
+                (bob_id,),
+            )
+        with pytest.raises(ToolError, match="revoked"):
+            await layer(alice)
+        assert await layer(bob) == shared

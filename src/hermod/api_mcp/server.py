@@ -189,12 +189,7 @@ def build_mcp(
 
 
 def _register_awakening(mcp: FastMCP, awakening: AwakeningService) -> None:
-    """The coding awakening's one call (ADR-029).
-
-    Registered beside the store tools rather than inside ``_register_store``, because it is not
-    one: every tool there reads or writes a single record, and this one assembles a payload for
-    one procedure. The docstring says so where a reader meets the exception.
-    """
+    """Register the coding awakening and the permanent layer derived from its coding lane."""
 
     @mcp.tool(
         name="awaken_coder",
@@ -215,9 +210,8 @@ def _register_awakening(mcp: FastMCP, awakening: AwakeningService) -> None:
         """One call for a coding awakening: the coding lane, the project set's episode index and
         its newest episode per project, that set's project context index, and its orientation maps.
 
-        The only tool on this face that assembles a payload rather than reading one record. The
-        overlay's ``/awaken-coder`` procedure is its one caller, and it issues this call together
-        with Munnin's ``awaken``; together the two are the whole awakening.
+        The overlay's ``/awaken-coder`` procedure issues this call together with Munnin's
+        ``awaken``; together the two are the whole awakening.
 
         ``projects`` is the session's own repository **first**, then the repositories related to
         it. That first element is the session's home, not a filter: every part of the payload spans
@@ -234,6 +228,16 @@ def _register_awakening(mcp: FastMCP, awakening: AwakeningService) -> None:
         Follow read_procedure("awaken-coder") for repository resolution and processing.
         """
         return awakening.awaken(domain=domain, projects=projects)
+
+    @mcp.tool(title="Read the coding permanent layer", annotations=_READ)
+    def coding_permanent_layer() -> dict[str, Any]:
+        """Read always-on coding conclusions for the selected workspace.
+
+        Takes no parameters. Returns Markdown content, the newest included rule's date as
+        version, the first 12 hex digits of its UTF-8 SHA-256 hash, and skipped rule titles.
+        An empty block has an empty version and the hash of empty content. Read-only.
+        """
+        return awakening.coding_permanent_layer()
 
 
 def _register_content(mcp: FastMCP, content: ContentLoader) -> None:

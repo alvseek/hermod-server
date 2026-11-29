@@ -558,6 +558,7 @@ def _row_to_episode(row: dict) -> Episode:
 def _row_to_pattern(row: dict) -> CodingPattern:
     return CodingPattern(
         id=row["id"],
+        uuid=row["uuid"],
         title=row["title"],
         tags=json.loads(row["tags"]) if row["tags"] else [],
         created_date=row["created_date"],

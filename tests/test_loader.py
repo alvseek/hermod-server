@@ -26,6 +26,7 @@ SERVED = [
     "push-project",
     "set-project-task-workflow",
     "update-project-context",
+    "update-project-memory",
 ]
 
 

@@ -1,8 +1,7 @@
-"""The coding awakening's payload, assembled in one call.
+"""Read the coding awakening's payload and the coding permanent layer.
 
-The one service here that returns a *payload* rather than an entity: it exists because a coding
-session needs several things before it starts, and asking for them one at a time is what made an
-awakening four calls (ADR-029). It composes reads and adds no rule of its own.
+The awakening assembles what a coding session needs before it starts (ADR-029). The permanent
+layer projects just the active coding conclusions for a client's always-on instructions.
 
 Two of its parts are Munnin's records — the episodes and the coding lane — and two are this
 server's — the project context and the orientation map. Nothing here writes anything, which is
@@ -11,6 +10,8 @@ what keeps the reach narrow: this service filters and returns.
 
 from __future__ import annotations
 
+import hashlib
+import re
 from collections.abc import Callable, Sequence
 
 from hermod.business_services.episode_page import (
@@ -27,9 +28,13 @@ from hermod.data_repositories.project_repository import ProjectRepository
 #: session stopped, with a cursor when the record holds more.
 AWAKEN_BLOCK_LIMIT = 3
 
+# Match Munnin's permanent layer: the capsule runs from the template marker to the end.
+_FINAL_CONCLUSION = re.compile(r"\*\*Final Conclusion\*\*:\s*(.*)\Z", re.DOTALL)
+_NONE_DECLARED = "none declared"
+
 
 class AwakeningService:
-    """The coding half of an awakening, in one read-only call."""
+    """Read the coding awakening and the always-on slice of its coding lane."""
 
     def __init__(
         self,
@@ -115,6 +120,36 @@ class AwakeningService:
             # one, both in the set's order
             "context_index": context,
             "maps": maps,
+        }
+
+    def coding_permanent_layer(self) -> dict[str, object]:
+        """Project the current workspace's active coding rules into an always-on block."""
+        parts: list[str] = []
+        skipped: list[str] = []
+        newest = ""
+        # Preserve title order and use the persisted UUID to break ties.
+        lane = sorted(
+            self._repository_for().coding_lane(),
+            key=lambda pattern: (pattern.title or pattern.uuid, pattern.uuid),
+        )
+        for pattern in lane:
+            title = pattern.title or pattern.uuid
+            match = _FINAL_CONCLUSION.search(pattern.full_content or "")
+            conclusion = " ".join(match.group(1).split()) if match else ""
+            if not conclusion:
+                skipped.append(title)
+                continue
+            if conclusion.casefold().startswith(_NONE_DECLARED):
+                continue
+            parts.append(f"### {title}\n{conclusion}")
+            newest = max(newest, pattern.modified_date or pattern.created_date or "")
+
+        content = "\n\n".join(parts)
+        return {
+            "version": newest[:10],
+            "hash": hashlib.sha256(content.encode("utf-8")).hexdigest()[:12],
+            "content": content,
+            "skipped": skipped,
         }
 
 

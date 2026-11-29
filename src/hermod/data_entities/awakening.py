@@ -64,8 +64,9 @@ class CodingPattern:
     The lane is fleet memory: shared, project-less, and owned by nobody, so a pattern has no
     scope, no agent and no project — only its uuid in the store and its title."""
 
-    title: str
-    full_content: str
+    title: str | None
+    full_content: str | None
+    uuid: str
     id: int | None = None
     tags: list[str] = field(default_factory=list)
     created_date: str | None = None

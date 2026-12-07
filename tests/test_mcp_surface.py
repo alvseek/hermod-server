@@ -249,7 +249,11 @@ async def test_coding_permanent_layer_projects_the_lane() -> None:
     ]
     repo.coding_lane.return_value = patterns
     mcp = build_mcp(ContentLoader([]), ContextService(lambda: repo), AwakeningService(lambda: repo))
-    expected_content = "### Same title\nFirst, then café.\n\n### Same title\nSecond."
+    # Each heading carries the first eight characters of its record id (both doubles here
+    # happen to share them; a real id is a UUID).
+    expected_content = (
+        "### Same title (duplicat)\nFirst, then café.\n\n### Same title (duplicat)\nSecond."
+    )
     expected = {
         "version": "2026-03-04",
         "hash": hashlib.sha256(expected_content.encode("utf-8")).hexdigest()[:12],
@@ -278,6 +282,34 @@ async def test_coding_permanent_layer_projects_the_lane() -> None:
         }
         repo.coding_lane.return_value = []
         assert (await client.call_tool("coding_permanent_layer", {})).data == empty
+
+
+def test_coding_headings_carry_the_short_record_id() -> None:
+    repo = Mock(spec=ProjectRepository)
+    repo.coding_lane.return_value = [
+        CodingPattern(
+            uuid="3F7A1C85-2d64-4e0b-9a37-c81f5b2e94d6",
+            title="Container",
+            full_content="**Final Conclusion**: Receive facts.",
+        ),
+        CodingPattern(
+            uuid="7f2de68adddb401b897cbe0a3292ffe0",
+            title="All Callers",
+            full_content="**Final Conclusion**: Enumerate every caller.",
+        ),
+        CodingPattern(
+            uuid="2128ab15-7067-4a51-a7ae-50af8e6cbf37",
+            title=None,
+            full_content="**Final Conclusion**: Untitled keeps its id.",
+        ),
+    ]
+    layer = AwakeningService(lambda: repo).coding_permanent_layer()
+    assert layer["content"] == (
+        "### 2128ab15-7067-4a51-a7ae-50af8e6cbf37\nUntitled keeps its id.\n\n"
+        "### All Callers (7f2de68a)\nEnumerate every caller.\n\n"
+        "### Container (3f7a1c85)\nReceive facts."
+    )
+    assert layer["hash"] == hashlib.sha256(layer["content"].encode("utf-8")).hexdigest()[:12]
 
 
 async def test_every_tool_and_parameter_explains_its_contract(mcp: FastMCP) -> None:

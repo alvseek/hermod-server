@@ -13,6 +13,7 @@ from __future__ import annotations
 import hashlib
 import re
 from collections.abc import Callable, Sequence
+from typing import Literal
 
 from hermod.business_services.episode_page import (
     DEFAULT_MAX_BODY_BYTES,
@@ -31,6 +32,11 @@ AWAKEN_BLOCK_LIMIT = 3
 # Match Munnin's permanent layer: the capsule runs from the template marker to the end.
 _FINAL_CONCLUSION = re.compile(r"\*\*Final Conclusion\*\*:\s*(.*)\Z", re.DOTALL)
 _NONE_DECLARED = "none declared"
+# The short name a rule gives itself on its own line; older rules have none.
+_DISPLAY_NAME = re.compile(r"\*\*Display Name\*\*:[ \t]*([^\r\n]*)")
+
+#: How the coding lane arrives: whole rules (the default) or one index row per rule.
+CodingReasoning = Literal["bodies", "index"]
 
 
 class AwakeningService:
@@ -51,7 +57,13 @@ class AwakeningService:
         self._repository_for = repository_for
         self._max_body_bytes = max_body_bytes
 
-    def awaken(self, *, domain: str, projects: Sequence[str]) -> dict[str, object]:
+    def awaken(
+        self,
+        *,
+        domain: str,
+        projects: Sequence[str],
+        reasoning: CodingReasoning = "bodies",
+    ) -> dict[str, object]:
         """The payload for one coding awakening.
 
         ``projects`` is the resolved project plus the repositories related to it, and **the first
@@ -64,7 +76,15 @@ class AwakeningService:
         ``domain`` is not validated: it is the domain Munnin's ``awaken`` answered for a moment
         earlier, so an agent that does not exist has already failed one call, and a second check
         here would be a second opinion about a table this server does not own.
+
+        ``reasoning`` chooses the coding lane's form. ``bodies`` returns whole rules under
+        ``coding_lane``, as every existing caller expects. ``index`` returns one
+        ``{uuid, name, conclusion}`` row per rule under ``coding_lane_index`` instead and omits
+        ``coding_lane``, so one key never carries two shapes; a caller reads a body with
+        Munnin's ``get_memory(uuid)``.
         """
+        if reasoning not in ("bodies", "index"):
+            raise ValueError(f"unknown reasoning form: {reasoning}")
         ordered = list(projects)
         # An empty element is refused rather than filtered out: `projects[0]` *is* the session's
         # repository, so quietly dropping a blank would answer about a different one.
@@ -94,9 +114,16 @@ class AwakeningService:
             if found is not None:
                 maps.append(_map_row(found))
 
+        lane = repo.coding_lane()
+        coding = (
+            {"coding_lane_index": [_coding_index_row(pattern) for pattern in lane]}
+            if reasoning == "index"
+            else {"coding_lane": [_pattern_row(pattern) for pattern in lane]}
+        )
         return {
-            # the overlay's own lane, whole: it is what makes this an awakening for a coder
-            "coding_lane": [_pattern_row(pattern) for pattern in repo.coding_lane()],
+            # the overlay's own lane, whole or as an index: it is what makes this an awakening
+            # for a coder
+            **coding,
             # the set's episodes: the index to choose from, and the newest page per project, which
             # is where the open items a session carries forward actually live. A page, not a body:
             # each row names its uuid and cursor so the rest is one Munnin
@@ -141,7 +168,10 @@ class AwakeningService:
                 continue
             if conclusion.casefold().startswith(_NONE_DECLARED):
                 continue
-            parts.append(f"### {title}\n{conclusion}")
+            # The record id in brackets keeps the rule fetchable from the installed file alone;
+            # an untitled rule already shows its id as the heading.
+            heading = f"{title} ({_short_id(pattern.uuid)})" if pattern.title else title
+            parts.append(f"### {heading}\n{conclusion}")
             newest = max(newest, pattern.modified_date or pattern.created_date or "")
 
         content = "\n\n".join(parts)
@@ -167,6 +197,42 @@ def _pattern_row(pattern: CodingPattern) -> dict[str, object]:
         "modified_date": pattern.modified_date,
         "content": pattern.full_content,
     }
+
+
+def _final_conclusion(body: str) -> str | None:
+    match = _FINAL_CONCLUSION.search(body or "")
+    if not match:
+        return None
+    return " ".join(match.group(1).split()) or None
+
+
+def _display_name(body: str) -> str | None:
+    match = _DISPLAY_NAME.search(body or "")
+    if not match:
+        return None
+    return match.group(1).strip() or None
+
+
+def _coding_index_row(pattern: CodingPattern) -> dict[str, object]:
+    """One coding rule as an index row: its record id, a name and its conclusion.
+
+    Hermod's own copy of Munnin's ``_reasoning_index_row``; the shared conformance vectors
+    (``tests/conformance/reasoning_index_vectors.json``) are what keep the two equal. Unlike
+    ``_pattern_row``, the row carries the record id, because the body is fetched by it."""
+    body = pattern.full_content or ""
+    conclusion = _final_conclusion(body)
+    if conclusion is not None and conclusion.casefold().startswith(_NONE_DECLARED):
+        conclusion = None
+    return {
+        "uuid": pattern.uuid,
+        "name": _display_name(body) or pattern.title or pattern.uuid,
+        "conclusion": conclusion,
+    }
+
+
+def _short_id(uuid: str) -> str:
+    """The first eight hex characters of a record id, the prefix ``get_memory`` accepts."""
+    return uuid.replace("-", "").lower()[:8]
 
 
 def _episode_row(episode: Episode, page: EpisodePage) -> dict[str, object]:

@@ -29,7 +29,7 @@ from fastmcp.server.auth import AuthProvider
 from pydantic import Field
 
 from hermod.api_mcp.content_prompts import ContentPromptProvider
-from hermod.business_services.awakening_service import AwakeningService
+from hermod.business_services.awakening_service import AwakeningService, CodingReasoning
 from hermod.business_services.context_service import ContextService
 from hermod.content.loader import ContentLoader
 from hermod.data_entities.project_context import ContextEntry
@@ -206,6 +206,14 @@ def _register_awakening(mcp: FastMCP, awakening: AwakeningService) -> None:
                 "all payload sections span the full set, not just the first project."
             ),
         ],
+        reasoning: Annotated[
+            CodingReasoning,
+            Field(
+                description="bodies (default) returns whole coding rules under coding_lane. "
+                "index returns one {uuid, name, conclusion} row per rule under "
+                "coding_lane_index instead; read a body with Munnin's get_memory(uuid)."
+            ),
+        ] = "bodies",
     ) -> dict[str, Any]:
         """One call for a coding awakening: the coding lane, the project set's episode index and
         its newest episode per project, that set's project context index, and its orientation maps.
@@ -223,11 +231,12 @@ def _register_awakening(mcp: FastMCP, awakening: AwakeningService) -> None:
         Every row carries ``uuid``, because finishing the read is Munnin's
         ``get_memory(uuid, cursor=…)``
         and that is the only address it accepts. ``episode_index`` is unchanged.
-        Read-only; returns coding_lane, episode_index, episodes, context_index and maps.
+        Read-only; returns coding_lane (or coding_lane_index), episode_index, episodes,
+        context_index and maps.
         A project without an episode or map is absent from that section, not auto-created.
         Follow read_procedure("awaken-coder") for repository resolution and processing.
         """
-        return awakening.awaken(domain=domain, projects=projects)
+        return awakening.awaken(domain=domain, projects=projects, reasoning=reasoning)
 
     @mcp.tool(title="Read the coding permanent layer", annotations=_READ)
     def coding_permanent_layer() -> dict[str, Any]:

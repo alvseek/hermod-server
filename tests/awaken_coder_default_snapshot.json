@@ -1,0 +1,82 @@
+{
+  "coding_lane": [
+    {
+      "title": "**DRY** ⭐ PATTERN ⭐",
+      "tags": [
+        "dry"
+      ],
+      "created_date": "2026-01-01",
+      "modified_date": "2026-02-01",
+      "content": "**Rule**: Extract repeated logic.\n**Final Conclusion**: Extract logic repeated three times."
+    },
+    {
+      "title": "A COMPONENT MUST NOT REASON ABOUT ITS CONTAINER",
+      "tags": [],
+      "created_date": "2026-01-02",
+      "modified_date": null,
+      "content": "**Display Name**: Container Boundary\r\n**Final Conclusion**: A component receives facts about its container.\r\n"
+    },
+    {
+      "title": null,
+      "tags": [],
+      "created_date": null,
+      "modified_date": null,
+      "content": "No capsule yet."
+    }
+  ],
+  "episode_index": [
+    {
+      "uuid": "ep-home",
+      "title": "home-episode",
+      "content_summary": "last session",
+      "project": "home",
+      "tags": [],
+      "created_date": "2026-12-01",
+      "modified_date": null
+    }
+  ],
+  "episodes": [
+    {
+      "uuid": "ep-home",
+      "project": "home",
+      "title": "home-episode",
+      "created_date": "2026-12-01",
+      "modified_date": null,
+      "blocks_returned": 1,
+      "blocks_total": 1,
+      "next_cursor": null,
+      "content": "### 2026-12-01 10.00 UTC - one\nbody"
+    }
+  ],
+  "context_index": [
+    {
+      "uuid": "ctx-home",
+      "project": "home",
+      "scope": "shared",
+      "theme": "home-theme",
+      "content_summary": "summary",
+      "tags": [],
+      "created_date": null,
+      "modified_date": null
+    },
+    {
+      "uuid": "ctx-related",
+      "project": "related",
+      "scope": "shared",
+      "theme": "related-theme",
+      "content_summary": "summary",
+      "tags": [],
+      "created_date": null,
+      "modified_date": null
+    }
+  ],
+  "maps": [
+    {
+      "project": "home",
+      "content_summary": "map",
+      "created_date": null,
+      "modified_date": null,
+      "content": "# map"
+    }
+  ]
+}

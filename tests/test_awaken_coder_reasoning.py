@@ -1,0 +1,175 @@
+"""awaken_coder's ``reasoning`` choice, through a real MCP client over a doubled repository.
+
+The default — no ``reasoning`` argument — must stay exactly what it was before the choice
+existed, because ``/awaken-coder`` without a flag and every Einherjar worker rely on it. The
+snapshot below was recorded through this same client on the commit before the change.
+``index`` swaps ``coding_lane`` for ``coding_lane_index`` rows that carry the record id.
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from unittest.mock import Mock
+
+import pytest
+from fastmcp import Client, FastMCP
+
+from hermod.api_mcp.server import build_mcp
+from hermod.business_services.awakening_service import AwakeningService
+from hermod.business_services.context_service import ContextService
+from hermod.content.loader import ContentLoader, ContentSource
+from hermod.data_entities.awakening import CodingPattern, Episode, EpisodeIndexEntry
+from hermod.data_entities.project_context import ContextEntry, ContextScope, OrientationMap
+from hermod.data_repositories.project_repository import ProjectRepository
+
+#: Recorded from ``hermod-server`` 9c5eed3 over ``_repository()`` below.
+DEFAULT_SNAPSHOT = Path(__file__).with_name("awaken_coder_default_snapshot.json")
+
+CALL = {"domain": "meta", "projects": ["home", "related"]}
+
+
+def _repository() -> Mock:
+    repo = Mock(spec=ProjectRepository)
+    repo.coding_lane.return_value = [
+        CodingPattern(
+            uuid="356ef5de-13d7-44ec-99c0-95919b86c5d8",
+            title="**DRY** ⭐ PATTERN ⭐",
+            full_content="**Rule**: Extract repeated logic.\n"
+            "**Final Conclusion**: Extract logic repeated three times.",
+            tags=["dry"],
+            created_date="2026-01-01",
+            modified_date="2026-02-01",
+        ),
+        CodingPattern(
+            uuid="3f7a1c852d644e0b9a37c81f5b2e94d6",
+            title="A COMPONENT MUST NOT REASON ABOUT ITS CONTAINER",
+            full_content="**Display Name**: Container Boundary\r\n"
+            "**Final Conclusion**: A component receives facts about its container.\r\n",
+            created_date="2026-01-02",
+        ),
+        CodingPattern(uuid="draft-rule", title=None, full_content="No capsule yet."),
+    ]
+    repo.episode_index.return_value = [
+        EpisodeIndexEntry(
+            uuid="ep-home", title="home-episode", project="home",
+            content_summary="last session", created_date="2026-12-01",
+        )
+    ]
+    repo.newest_episode_per_project.return_value = [
+        Episode(
+            uuid="ep-home", title="home-episode", project="home",
+            full_content="### 2026-12-01 10.00 UTC - one\nbody", created_date="2026-12-01",
+        )
+    ]
+    repo.list_shared_context.side_effect = lambda project: [
+        ContextEntry(
+            project=project, scope=ContextScope.shared, theme=f"{project}-theme",
+            full_content="body", uuid=f"ctx-{project}", content_summary="summary",
+        )
+    ]
+    repo.list_agent_context.return_value = []
+    repo.get_map.side_effect = lambda project: (
+        OrientationMap(project="home", full_content="# map", content_summary="map")
+        if project == "home"
+        else None
+    )
+    return repo
+
+
+def _mcp(repo: Mock) -> FastMCP:
+    return build_mcp(
+        ContentLoader([]), ContextService(lambda: repo), AwakeningService(lambda: repo)
+    )
+
+
+async def _call(arguments: dict) -> dict:
+    async with Client(_mcp(_repository())) as client:
+        return (await client.call_tool("awaken_coder", arguments)).data
+
+
+async def test_the_default_payload_is_the_recorded_snapshot() -> None:
+    snapshot = json.loads(DEFAULT_SNAPSHOT.read_text(encoding="utf-8"))
+    assert await _call(CALL) == snapshot
+    assert await _call({**CALL, "reasoning": "bodies"}) == snapshot
+
+
+async def test_index_replaces_the_coding_lane_with_addressable_rows() -> None:
+    payload = await _call({**CALL, "reasoning": "index"})
+
+    assert "coding_lane" not in payload
+    assert payload["coding_lane_index"] == [
+        {"uuid": "356ef5de-13d7-44ec-99c0-95919b86c5d8", "name": "**DRY** ⭐ PATTERN ⭐",
+         "conclusion": "Extract logic repeated three times."},
+        {"uuid": "3f7a1c852d644e0b9a37c81f5b2e94d6", "name": "Container Boundary",
+         "conclusion": "A component receives facts about its container."},
+        {"uuid": "draft-rule", "name": "draft-rule", "conclusion": None},
+    ]
+
+
+async def test_index_leaves_every_other_section_as_the_default_has_it() -> None:
+    default = await _call(CALL)
+    index = await _call({**CALL, "reasoning": "index"})
+    del default["coding_lane"], index["coding_lane_index"]
+    assert index == default
+
+
+async def test_an_unknown_reasoning_form_is_refused() -> None:
+    with pytest.raises(Exception):
+        await _call({**CALL, "reasoning": "summaries"})
+
+
+def test_the_service_refuses_an_unknown_form_before_reading() -> None:
+    repo = _repository()
+    with pytest.raises(ValueError, match="unknown reasoning form"):
+        AwakeningService(lambda: repo).awaken(
+            domain="meta", projects=["home"], reasoning="summaries"  # type: ignore[arg-type]
+        )
+    repo.coding_lane.assert_not_called()
+
+
+async def test_the_tool_declares_the_choice() -> None:
+    async with Client(_mcp(_repository())) as client:
+        tool = next(t for t in await client.list_tools() if t.name == "awaken_coder")
+    schema = tool.input_schema["properties"]["reasoning"]
+    assert schema["default"] == "bodies"
+    assert set(schema["enum"]) == {"bodies", "index"}
+    assert "get_memory" in schema["description"]
+    assert tool.input_schema["required"] == ["domain", "projects"]
+
+
+# --- the served procedure asks for the index only when told to ---
+
+CONTENT = Path(__file__).resolve().parents[1] / "agent-memory-project"
+
+
+def _served(name: str, argument: str | None = None) -> str:
+    loader = ContentLoader([ContentSource(name="project", root=CONTENT)])
+    return loader.get_prompt(name, argument).replace("\r\n", "\n")
+
+
+def test_awaken_coder_passes_the_index_to_both_calls_and_says_how_to_use_it() -> None:
+    text = _served("awaken-coder", "software-architect --index")
+    assert "`software-architect --index`" in text
+    assert 'with `--index`, add `reasoning="index"` to both' in text
+    assert "only Hermod’s call takes `reasoning=\"index\"`" in text
+    for key in ("coding_lane_index", "shared.reasoning_index", "reasoning_index"):
+        assert key in text
+    assert "The first time a rule applies in this session" in text
+    assert "get_memory(uuid)" in text and "do not fetch the same body twice" in text
+    assert "**Reasoning:** Say whether the rules loaded whole or as an index." in text
+
+
+def test_awaken_coder_keeps_its_two_calls_when_no_flag_is_given() -> None:
+    text = _served("awaken-coder", "software-architect")
+    two_calls = (
+        'the two calls are `awaken(domain, mode="fresh")` and `awaken_coder(domain, projects)`'
+    )
+    assert two_calls in text
+    assert "Read `coding_lane` from the awakening response." in text
+
+
+def test_add_coding_reasoning_names_the_re_anchor_once_without_running_it() -> None:
+    text = _served("add-coding-reasoning")
+    assert text.count("is behind the store") == 1
+    assert "`/anchor-coding-memory` refreshes it. Do not run it." in text

@@ -295,8 +295,8 @@ async def test_coding_permanent_layer_uses_the_authorized_workspace(live_server:
 
         home = await layer(alice)
         shared = await layer(bob)
-        assert home["content"] == "### Alice\nKeep."
-        assert shared["content"] == "### Bob\nKeep."
+        assert home["content"] == "### Alice (aliceliv)\nKeep."
+        assert shared["content"] == "### Bob (boblive)\nKeep."
 
         with psycopg.connect(url) as conn:
             conn.execute(
@@ -316,3 +316,46 @@ async def test_coding_permanent_layer_uses_the_authorized_workspace(live_server:
         with pytest.raises(ToolError, match="revoked"):
             await layer(alice)
         assert await layer(bob) == shared
+
+
+@pytest.mark.postgres
+async def test_awaken_coder_returns_the_coding_lane_as_bodies_or_as_an_index(
+    live_server: str,
+) -> None:
+    """Over real HTTP and a real store: the default keeps whole rules under ``coding_lane``,
+    and ``reasoning=index`` returns ``coding_lane_index`` rows carrying the record id instead."""
+    import os
+
+    url = os.environ["HERMOD_PG_TEST_URL"]
+    with psycopg.connect(url) as conn, conn.cursor() as cur:
+        cur.execute(
+            "INSERT INTO shared_record (uuid, user_id, record_type, title, full_content, "
+            "created_date, modified_date) VALUES (%s, 'alvi', %s, %s, %s, '2026-01-01', "
+            "'2026-01-02')",
+            (
+                "3f7a1c85-2d64-4e0b-9a37-c81f5b2e94d6",
+                CODING_REASONING_TYPE,
+                "A COMPONENT MUST NOT REASON ABOUT ITS CONTAINER",
+                "**Display Name**: Container Boundary\n"
+                "**Final Conclusion**: A component receives facts about its container.",
+            ),
+        )
+    call = {"domain": "meta", "projects": ["home"]}
+    async with Client(live_server, auth=TOKEN) as client:
+        bodies = (await client.call_tool("awaken_coder", call)).data
+        index = (await client.call_tool("awaken_coder", {**call, "reasoning": "index"})).data
+
+    assert "coding_lane_index" not in bodies
+    assert [row["title"] for row in bodies["coding_lane"]] == [
+        "A COMPONENT MUST NOT REASON ABOUT ITS CONTAINER"
+    ]
+    assert "coding_lane" not in index
+    assert index["coding_lane_index"] == [
+        {
+            "uuid": "3f7a1c85-2d64-4e0b-9a37-c81f5b2e94d6",
+            "name": "Container Boundary",
+            "conclusion": "A component receives facts about its container.",
+        }
+    ]
+    del bodies["coding_lane"], index["coding_lane_index"]
+    assert index == bodies

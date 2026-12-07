@@ -1,0 +1,168 @@
+{
+  "version": "2026-12-07",
+  "purpose": "Shared conformance vectors for the reasoning index row. Munnin's memory_service._reasoning_index_row and Hermod's independently housed equivalent must both pass this file verbatim; the two test modules record this file's sha256 so a drifted copy is loud.",
+  "contract": [
+    "A row is {uuid, name, conclusion} and never carries the rule body.",
+    "uuid is the record id as stored, never a UUID the body states.",
+    "name is the body's Display Name when present and non-blank, otherwise the stored title, otherwise the record id.",
+    "conclusion is the text after the last-anchored **Final Conclusion**: marker to the end of the body, whitespace folded to single spaces; null when the marker is missing, the text is blank, or it opens with 'None declared' (case-insensitive)."
+  ],
+  "vectors": [
+    {
+      "name": "current-format-display-name",
+      "record": {
+        "uuid": "e8a421de-61cc-4f97-91f7-36cb3780380e",
+        "title": "SPEAK LEAN",
+        "content": "### SPEAK LEAN\n**Display Name**: Speak Lean\n**UUID**: e8a421de-61cc-4f97-91f7-36cb3780380e\n\n**Instruction**\nDefault to the shortest reply that answers the request.\n\n**Anchor**\nReading time is limited.\n\n**Final Conclusion**: Give the shortest complete answer; add only the detail\nthe reader needs to understand, decide, or act."
+      },
+      "expected": {
+        "uuid": "e8a421de-61cc-4f97-91f7-36cb3780380e",
+        "name": "Speak Lean",
+        "conclusion": "Give the shortest complete answer; add only the detail the reader needs to understand, decide, or act."
+      }
+    },
+    {
+      "name": "older-format-title-stands-in",
+      "record": {
+        "uuid": "356ef5de-13d7-44ec-99c0-95919b86c5d8",
+        "title": "**\"DRY Pattern Recognition & Elimination\"** ⭐ NEW LEGENDARY PATTERN ⭐",
+        "content": "### **\"DRY Pattern Recognition & Elimination\"** ⭐ NEW LEGENDARY PATTERN ⭐\n**UUID**: 356ef5de-13d7-44ec-99c0-95919b86c5d8\n**Rule**: Extract logic repeated three or more times.\n**Why**: Scattered duplication makes refactors painful.\n**Final Conclusion**: When the same substantial logic appears three or more times and the copies must stay in sync, extract it."
+      },
+      "expected": {
+        "uuid": "356ef5de-13d7-44ec-99c0-95919b86c5d8",
+        "name": "**\"DRY Pattern Recognition & Elimination\"** ⭐ NEW LEGENDARY PATTERN ⭐",
+        "conclusion": "When the same substantial logic appears three or more times and the copies must stay in sync, extract it."
+      }
+    },
+    {
+      "name": "crlf-line-endings",
+      "record": {
+        "uuid": "e8a421de-61cc-4f97-91f7-36cb3780380e",
+        "title": "SPEAK LEAN",
+        "content": "### SPEAK LEAN\r\n**Display Name**: Speak Lean\r\n**UUID**: e8a421de-61cc-4f97-91f7-36cb3780380e\r\n\r\n**Instruction**\r\nDefault to the shortest reply that answers the request.\r\n\r\n**Anchor**\r\nReading time is limited.\r\n\r\n**Final Conclusion**: Give the shortest complete answer; add only the detail\r\nthe reader needs to understand, decide, or act.\r\n"
+      },
+      "expected": {
+        "uuid": "e8a421de-61cc-4f97-91f7-36cb3780380e",
+        "name": "Speak Lean",
+        "conclusion": "Give the shortest complete answer; add only the detail the reader needs to understand, decide, or act."
+      }
+    },
+    {
+      "name": "missing-marker-null-conclusion",
+      "record": {
+        "uuid": "2f7a6d15-0000-4000-8000-000000000001",
+        "title": "A rule still being written",
+        "content": "### A rule still being written\n**Display Name**: Draft Rule\n**Instruction**\nNo capsule yet."
+      },
+      "expected": {
+        "uuid": "2f7a6d15-0000-4000-8000-000000000001",
+        "name": "Draft Rule",
+        "conclusion": null
+      }
+    },
+    {
+      "name": "blank-conclusion-is-null",
+      "record": {
+        "uuid": "2f7a6d15-0000-4000-8000-000000000002",
+        "title": "Blank capsule",
+        "content": "### Blank capsule\n**Rule**: Something.\n**Final Conclusion**:   \n\n"
+      },
+      "expected": {
+        "uuid": "2f7a6d15-0000-4000-8000-000000000002",
+        "name": "Blank capsule",
+        "conclusion": null
+      }
+    },
+    {
+      "name": "none-declared-opt-out-is-null",
+      "record": {
+        "uuid": "2f7a6d15-0000-4000-8000-000000000003",
+        "title": "Opted out",
+        "content": "### Opted out\n**Display Name**: Opted Out\n**Final Conclusion**: None declared."
+      },
+      "expected": {
+        "uuid": "2f7a6d15-0000-4000-8000-000000000003",
+        "name": "Opted Out",
+        "conclusion": null
+      }
+    },
+    {
+      "name": "record-id-wins-over-body-uuid",
+      "record": {
+        "uuid": "c87bc2b28eb24d8f8f25195a20faf1a8",
+        "title": "DISPATCH THE WORK",
+        "content": "### DISPATCH THE WORK\n**Display Name**: Dispatch Work\n**UUID**: 9c41f2a7-6b3e-4d58-8f1a-2e7c0b5d94a3\n**Final Conclusion**: Use the fleet client to run the work."
+      },
+      "expected": {
+        "uuid": "c87bc2b28eb24d8f8f25195a20faf1a8",
+        "name": "Dispatch Work",
+        "conclusion": "Use the fleet client to run the work."
+      }
+    },
+    {
+      "name": "no-title-no-display-name-falls-back-to-id",
+      "record": {
+        "uuid": "2f7a6d15-0000-4000-8000-000000000004",
+        "title": null,
+        "content": "**Final Conclusion**: Untitled rules still index."
+      },
+      "expected": {
+        "uuid": "2f7a6d15-0000-4000-8000-000000000004",
+        "name": "2f7a6d15-0000-4000-8000-000000000004",
+        "conclusion": "Untitled rules still index."
+      }
+    },
+    {
+      "name": "blank-display-name-falls-back-to-title",
+      "record": {
+        "uuid": "2f7a6d15-0000-4000-8000-000000000005",
+        "title": "Titled rule",
+        "content": "### Titled rule\n**Display Name**:   \n**Final Conclusion**: Act."
+      },
+      "expected": {
+        "uuid": "2f7a6d15-0000-4000-8000-000000000005",
+        "name": "Titled rule",
+        "conclusion": "Act."
+      }
+    },
+    {
+      "name": "display-name-trailing-space-trimmed",
+      "record": {
+        "uuid": "2f7a6d15-0000-4000-8000-000000000006",
+        "title": "REAQ",
+        "content": "**REAQ: the shape of a reply**\n**Display Name**: Verdict First   \nBody.\n**Final Conclusion**: Answer first."
+      },
+      "expected": {
+        "uuid": "2f7a6d15-0000-4000-8000-000000000006",
+        "name": "Verdict First",
+        "conclusion": "Answer first."
+      }
+    },
+    {
+      "name": "conclusion-spans-paragraphs-folds-to-one-line",
+      "record": {
+        "uuid": "2f7a6d15-0000-4000-8000-000000000007",
+        "title": "COUNT SO YOU REMEMBER",
+        "content": "### COUNT SO YOU REMEMBER\n**Display Name**: Context Counter\n**Final Conclusion**: Prefix each reply with Context #N.\n\nEvery tenth reply, recall every rule."
+      },
+      "expected": {
+        "uuid": "2f7a6d15-0000-4000-8000-000000000007",
+        "name": "Context Counter",
+        "conclusion": "Prefix each reply with Context #N. Every tenth reply, recall every rule."
+      }
+    },
+    {
+      "name": "empty-body",
+      "record": {
+        "uuid": "2f7a6d15-0000-4000-8000-000000000008",
+        "title": "Empty",
+        "content": null
+      },
+      "expected": {
+        "uuid": "2f7a6d15-0000-4000-8000-000000000008",
+        "name": "Empty",
+        "conclusion": null
+      }
+    }
+  ]
+}

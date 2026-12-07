@@ -138,7 +138,7 @@ async def test_the_tool_declares_the_choice() -> None:
     assert tool.input_schema["required"] == ["domain", "projects"]
 
 
-# --- the served procedure asks for the index only when told to ---
+# --- the served procedure asks for the index unless told to load whole rules ---
 
 CONTENT = Path(__file__).resolve().parents[1] / "agent-memory-project"
 
@@ -148,25 +148,35 @@ def _served(name: str, argument: str | None = None) -> str:
     return loader.get_prompt(name, argument).replace("\r\n", "\n")
 
 
-def test_awaken_coder_passes_the_index_to_both_calls_and_says_how_to_use_it() -> None:
-    text = _served("awaken-coder", "software-architect --index")
-    assert "`software-architect --index`" in text
-    assert 'with `--index`, add `reasoning="index"` to both' in text
+def test_awaken_coder_asks_both_calls_for_the_index_by_default() -> None:
+    text = _served("awaken-coder", "software-architect")
+    assert "`software-architect`" in text
+    two_calls = (
+        'the two calls are `awaken(domain, mode="fresh", reasoning="index")` and '
+        '`awaken_coder(domain, projects, reasoning="index")`'
+    )
+    assert two_calls in text
     assert "only Hermod’s call takes `reasoning=\"index\"`" in text
     for key in ("coding_lane_index", "shared.reasoning_index", "reasoning_index"):
         assert key in text
+    assert "Read `coding_lane_index` from the awakening response" in text
     assert "The first time a rule applies in this session" in text
     assert "get_memory(uuid)" in text and "do not fetch the same body twice" in text
     assert "**Reasoning:** Say whether the rules loaded whole or as an index." in text
 
 
-def test_awaken_coder_keeps_its_two_calls_when_no_flag_is_given() -> None:
-    text = _served("awaken-coder", "software-architect")
-    two_calls = (
-        'the two calls are `awaken(domain, mode="fresh")` and `awaken_coder(domain, projects)`'
-    )
-    assert two_calls in text
-    assert "Read `coding_lane` from the awakening response." in text
+def test_awaken_coder_loads_whole_rules_only_with_the_bodies_flag() -> None:
+    text = _served("awaken-coder", "software-architect --bodies")
+    assert "`software-architect --bodies`" in text
+    assert "`--bodies` — load every reasoning rule whole." in text
+    assert "with `--bodies`, leave `reasoning` out of both and every rule arrives whole" in text
+    assert "With `--bodies`, read `coding_lane`, `shared.reasoning` and `reasoning` instead" in text
+
+
+def test_the_index_flag_of_the_trial_is_still_accepted() -> None:
+    text = _served("awaken-coder", "software-architect --index")
+    assert "`software-architect --index`" in text
+    assert "`--index` is still accepted and asks for that same default." in text
 
 
 def test_update_coding_reasoning_replaces_the_add_only_procedure() -> None:

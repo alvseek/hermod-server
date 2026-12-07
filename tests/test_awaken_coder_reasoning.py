@@ -169,7 +169,34 @@ def test_awaken_coder_keeps_its_two_calls_when_no_flag_is_given() -> None:
     assert "Read `coding_lane` from the awakening response." in text
 
 
-def test_add_coding_reasoning_names_the_re_anchor_once_without_running_it() -> None:
-    text = _served("add-coding-reasoning")
-    assert text.count("is behind the store") == 1
-    assert "`/anchor-coding-memory` refreshes it. Do not run it." in text
+def test_update_coding_reasoning_replaces_the_add_only_procedure() -> None:
+    loader = ContentLoader([ContentSource(name="project", root=CONTENT)])
+    assert "update-coding-reasoning" in loader.list_prompts()
+    assert "add-coding-reasoning" not in loader.list_prompts()
+
+
+def test_update_coding_reasoning_compares_before_it_writes() -> None:
+    text = _served("update-coding-reasoning")
+    read = text.split("### § read-coding-lane\n", 1)[1].split("\n### ", 1)[0]
+    assert 'list_memories(record_type="coding_reasoning")' in read
+    assert 'record_type="reasoning"' in read and "For comparison only" in read
+    for outcome in ("**Merge**", "**Skip**", "**Refine**", "**Add**"):
+        assert outcome in text
+    assert "report it for `/update-reasoning` instead of editing it here" in text
+    assert "obtain explicit agreement before adding, editing or archiving" in text
+
+
+def test_a_new_coding_rule_cites_its_own_record_id() -> None:
+    save = _served("update-coding-reasoning").split("### § save\n", 1)[1]
+    assert 'uuid="<new UUID>"' in save
+    assert "the UUID the body cites is the record's own id" in save
+    assert "any 8-4-4-4-12 will do" not in save
+
+
+def test_refine_and_merge_are_guarded_and_every_write_names_the_re_anchor() -> None:
+    save = _served("update-coding-reasoning").split("### § save\n", 1)[1]
+    assert "include_edit_context=true" in save and "expected_revision" in save
+    assert "archive_memory(uuid)" in save and "Never delete it." in save
+    assert save.count("is behind the store") == 1
+    assert "After any of the three writes" in save
+    assert "`/anchor-coding-memory` refreshes it. Do not run it." in save

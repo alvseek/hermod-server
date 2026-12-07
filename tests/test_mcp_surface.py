@@ -27,7 +27,6 @@ ROOT = Path(__file__).resolve().parents[1]
 CONTENT = ROOT / "agent-memory-project"
 
 SERVED = [
-    "add-coding-reasoning",
     "anchor-coding-memory",
     "awaken-coder",
     "load-project-context",
@@ -36,6 +35,7 @@ SERVED = [
     "pull-project",
     "push-project",
     "set-project-task-workflow",
+    "update-coding-reasoning",
     "update-project-context",
     "update-project-memory",
 ]

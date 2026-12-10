@@ -73,6 +73,13 @@ class AwakeningService:
         names that one as the home, which is why the convention is stated here rather than left to
         be inferred.
 
+        ``episodes`` holds at most two pages: the home project's newest live episode, then the
+        newest live episode of the whole set when that is a different one, or only the set's
+        newest when the home has none. The rest of the set stays in ``episode_index`` without
+        bodies, because a coding session needs the open items of where it works and of where the
+        latest session was filed, and a body read for every related project costs far more than
+        the index that already summarises it.
+
         ``domain`` is not validated: it is the domain Munnin's ``awaken`` answered for a moment
         earlier, so an agent that does not exist has already failed one call, and a second check
         here would be a second opinion about a table this server does not own.
@@ -124,10 +131,9 @@ class AwakeningService:
             # the overlay's own lane, whole or as an index: it is what makes this an awakening
             # for a coder
             **coding,
-            # the set's episodes: the index to choose from, and the newest page per project, which
-            # is where the open items a session carries forward actually live. A page, not a body:
-            # each row names its uuid and cursor so the rest is one Munnin
-            # `get_memory` away, and the
+            # the set's episodes: the index to choose from, and at most two pages, which is where
+            # the open items a session carries forward actually live. A page, not a body: each
+            # row names its uuid and cursor so the rest is one Munnin `get_memory` away, and the
             # two-call awakening stays two calls.
             "episode_index": [
                 _index_row(entry) for entry in repo.episode_index(agent=domain, projects=ordered)
@@ -141,7 +147,10 @@ class AwakeningService:
                         max_body_bytes=self._max_body_bytes,
                     ),
                 )
-                for episode in repo.newest_episode_per_project(agent=domain, projects=ordered)
+                for episode in _episodes_to_carry(
+                    repo.newest_episode_per_project(agent=domain, projects=ordered),
+                    home=ordered[0],
+                )
             ],
             # this server's own: the context index for the set, and one map per project that has
             # one, both in the set's order
@@ -235,8 +244,33 @@ def _short_id(uuid: str) -> str:
     return uuid.replace("-", "").lower()[:8]
 
 
+def _recency(episode: Episode) -> tuple[str, str, int]:
+    """Latest modification, falling back to creation, then creation and the store's row id."""
+    return (
+        episode.modified_date or episode.created_date or "",
+        episode.created_date or "",
+        episode.id or 0,
+    )
+
+
+def _episodes_to_carry(newest_per_project: Sequence[Episode], *, home: str) -> list[Episode]:
+    """The home project's newest episode, then the set's newest when it is a different one.
+
+    ``newest_per_project`` arrives in the set's own order, so the home's row comes first and
+    wins an exact tie against another project's. Without a home episode the set's newest stands
+    alone, and it keeps its own ``project`` so it never passes for the home's.
+    """
+    if not newest_per_project:
+        return []
+    home_episode = next((e for e in newest_per_project if e.project == home), None)
+    set_newest = max(newest_per_project, key=_recency)
+    if home_episode is None or home_episode is set_newest:
+        return [set_newest]
+    return [home_episode, set_newest]
+
+
 def _episode_row(episode: Episode, page: EpisodePage) -> dict[str, object]:
-    """One project's newest episode as a page, plus the uuid that makes it continuable.
+    """One carried episode as a page, plus the uuid that makes it continuable.
 
     ``uuid`` is not decoration: the page's content is deliberately partial, and the only way to
     ask for the next timestamp group is Munnin's ``get_memory(uuid, cursor=…)``. A row

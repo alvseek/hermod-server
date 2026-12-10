@@ -128,6 +128,45 @@ def test_the_service_refuses_an_unknown_form_before_reading() -> None:
     repo.coding_lane.assert_not_called()
 
 
+def _episodes_for(*rows: Episode, projects: list[str]) -> list[str]:
+    repo = _repository()
+    repo.newest_episode_per_project.return_value = list(rows)
+    payload = AwakeningService(lambda: repo).awaken(domain="meta", projects=projects)
+    return [row["uuid"] for row in payload["episodes"]]
+
+
+def _ep(uuid: str, project: str, *, created: str, modified: str | None = None, row_id: int = 0):
+    return Episode(
+        uuid=uuid, title=uuid, project=project, full_content="body", created_date=created,
+        modified_date=modified, id=row_id,
+    )
+
+
+def test_a_row_without_a_modified_date_is_dated_by_its_creation() -> None:
+    home = _ep("home", "home", created="2026-12-01", modified=None)
+    related = _ep("related", "related", created="2026-11-01", modified="2026-12-02")
+    assert _episodes_for(home, related, projects=["home", "related"]) == ["home", "related"]
+    older = _ep("related", "related", created="2026-11-01", modified="2026-11-30")
+    assert _episodes_for(home, older, projects=["home", "related"]) == ["home"]
+
+
+def test_the_creation_date_then_the_row_id_break_a_tie_and_the_home_wins_an_exact_one() -> None:
+    home = _ep("home", "home", created="2026-12-01", modified="2026-12-05", row_id=1)
+    later_created = _ep("later", "related", created="2026-12-02", modified="2026-12-05", row_id=1)
+    assert _episodes_for(home, later_created, projects=["home", "related"]) == ["home", "later"]
+    higher_id = _ep("higher", "related", created="2026-12-01", modified="2026-12-05", row_id=2)
+    assert _episodes_for(home, higher_id, projects=["home", "related"]) == ["home", "higher"]
+    identical = _ep("same", "related", created="2026-12-01", modified="2026-12-05", row_id=1)
+    assert _episodes_for(home, identical, projects=["home", "related"]) == ["home"]
+
+
+def test_without_a_home_episode_the_newest_related_one_is_the_only_row() -> None:
+    older = _ep("older", "a", created="2026-12-01")
+    newer = _ep("newer", "b", created="2026-12-03")
+    assert _episodes_for(older, newer, projects=["home", "a", "b"]) == ["newer"]
+    assert _episodes_for(projects=["home", "a", "b"]) == []
+
+
 async def test_the_tool_declares_the_choice() -> None:
     async with Client(_mcp(_repository())) as client:
         tool = next(t for t in await client.list_tools() if t.name == "awaken_coder")
@@ -136,6 +175,15 @@ async def test_the_tool_declares_the_choice() -> None:
     assert set(schema["enum"]) == {"bodies", "index"}
     assert "get_memory" in schema["description"]
     assert tool.input_schema["required"] == ["domain", "projects"]
+
+
+async def test_the_tool_describes_the_two_episode_pages() -> None:
+    async with Client(_mcp(_repository())) as client:
+        tool = next(t for t in await client.list_tools() if t.name == "awaken_coder")
+    assert "at most two" in tool.description
+    assert "the newest live episode of the whole set when that is a different episode" in (
+        " ".join(tool.description.split())
+    )
 
 
 # --- the served procedure asks for the index unless told to load whole rules ---

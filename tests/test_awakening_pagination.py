@@ -46,10 +46,14 @@ def _episode(
     body: str,
     agent: str = AGENT,
     created: str = "2026-11-10T00:00:00+00:00",
+    modified: str | None = None,
     archived: str | None = None,
     deleted: str | None = None,
 ) -> None:
-    """Seed one episode row the way Munnin writes it (Hermod has no writer for these)."""
+    """Seed one episode row the way Munnin writes it (Hermod has no writer for these).
+
+    ``modified`` defaults to the creation date, because the store's column is never empty.
+    """
     with store._conn() as conn, conn.cursor() as cur:  # noqa: SLF001 â€” the fixture is the seam
         cur.execute(
             "INSERT INTO memory_record (uuid, user_id, agent_id, record_type, project, title, "
@@ -57,7 +61,7 @@ def _episode(
             "content_summary) VALUES (%s, %s, %s, %s, %s, %s, '[]', %s, %s, %s, %s, %s, %s)",
             (
                 uuid, USER, agent, EPISODE_TYPE, project, title,
-                created, created, archived, deleted, body, f"{title} summary",
+                created, modified or created, archived, deleted, body, f"{title} summary",
             ),
         )
 
@@ -94,10 +98,15 @@ def test_an_episode_entity_carries_its_uuid(store) -> None:
     assert [row.uuid for row in found] == ["ep-one"]
 
 
-def test_the_awakening_pages_each_projects_newest_episode(url: str) -> None:
+def test_the_awakening_pages_the_home_episode_and_the_sets_newest(url: str) -> None:
     store = RecordProjectRepository(user_id=USER, db_url=url)
     _episode(store, uuid="ep-long", title="long", project="munnin", body=_blocks(5))
-    _episode(store, uuid="ep-short", title="short", project="other", body=_blocks(2))
+    # created before the home's episode but modified after it, so only the modification date
+    # makes it the set's newest
+    _episode(
+        store, uuid="ep-short", title="short", project="other", body=_blocks(2),
+        created="2026-11-09T00:00:00+00:00", modified="2026-11-12T00:00:00+00:00",
+    )
 
     payload = _service(url).awaken(domain=AGENT, projects=["munnin", "other"])
 
@@ -113,6 +122,48 @@ def test_the_awakening_pages_each_projects_newest_episode(url: str) -> None:
     # The index is still whole and metadata-only, so a caller can choose without a body.
     assert {entry["uuid"] for entry in payload["episode_index"]} == {"ep-long", "ep-short"}
     assert all("content" not in entry for entry in payload["episode_index"])
+
+
+def test_the_home_episode_alone_is_returned_when_it_is_the_newest(url: str) -> None:
+    store = RecordProjectRepository(user_id=USER, db_url=url)
+    _episode(store, uuid="ep-home", title="home", project="munnin", body=_blocks(2),
+             created="2026-11-12T00:00:00+00:00")
+    _episode(store, uuid="ep-related", title="related", project="other", body=_blocks(2))
+
+    payload = _service(url).awaken(domain=AGENT, projects=["munnin", "other"])
+
+    assert [row["uuid"] for row in payload["episodes"]] == ["ep-home"]
+    assert {entry["uuid"] for entry in payload["episode_index"]} == {"ep-home", "ep-related"}
+
+
+def test_the_sets_newest_stands_alone_when_the_home_has_no_episode(url: str) -> None:
+    store = RecordProjectRepository(user_id=USER, db_url=url)
+    _episode(store, uuid="ep-older", title="older", project="other", body=_blocks(2))
+    _episode(store, uuid="ep-newer", title="newer", project="third", body=_blocks(2),
+             created="2026-11-11T00:00:00+00:00")
+
+    payload = _service(url).awaken(domain=AGENT, projects=["munnin", "other", "third"])
+
+    assert [(row["uuid"], row["project"]) for row in payload["episodes"]] == [
+        ("ep-newer", "third")
+    ]
+    assert {entry["uuid"] for entry in payload["episode_index"]} == {"ep-older", "ep-newer"}
+
+
+def test_a_large_set_still_returns_two_pages_and_indexes_every_episode(url: str) -> None:
+    store = RecordProjectRepository(user_id=USER, db_url=url)
+    for day, project in enumerate(["munnin", "one", "two", "three", "four"], start=1):
+        _episode(
+            store, uuid=f"ep-{project}", title=project, project=project, body=_blocks(2),
+            created=f"2026-11-{day:02d}T00:00:00+00:00",
+        )
+
+    payload = _service(url).awaken(
+        domain=AGENT, projects=["munnin", "one", "two", "three", "four"]
+    )
+
+    assert [row["uuid"] for row in payload["episodes"]] == ["ep-munnin", "ep-four"]
+    assert len(payload["episode_index"]) == 5
 
 
 def test_the_cursor_names_the_first_group_not_returned(url: str) -> None:

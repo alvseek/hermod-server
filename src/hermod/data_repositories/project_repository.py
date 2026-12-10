@@ -107,9 +107,11 @@ class ProjectRepository(Protocol):
         """The newest live episode for each of ``projects``, in the set's own order.
 
         One per project, and a project with no live episode is simply absent from the
-        result. Archived and tombstoned rows are excluded, the same thing Munnin's own reads
-        do, because a retired episode is not context to carry forward. Episodes are
-        agent-scoped, so ``agent`` is required rather than optional."""
+        result. "Newest" is the latest ``modified_date``, falling back to ``created_date`` for a
+        row with none, then ``created_date`` and the store's own id to break ties. Archived and
+        tombstoned rows are excluded, the same thing Munnin's own reads do, because a retired
+        episode is not context to carry forward. Episodes are agent-scoped, so ``agent`` is
+        required rather than optional."""
         ...
 
     def coding_lane(self) -> Sequence[CodingPattern]:

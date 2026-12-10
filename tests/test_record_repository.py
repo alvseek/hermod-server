@@ -402,6 +402,7 @@ def _row(
     project: str | None = None,
     agent: str = AGENT,
     created: str = "2026-01-01T00:00:00+00:00",
+    modified: str | None = None,
     archived: str | None = None,
     deleted: str | None = None,
     summary: str | None = None,
@@ -409,8 +410,10 @@ def _row(
     """Seed one record the way Munnin would have written it.
 
     The repository has no writer for these types by design (ADR-029), so a test writes the row
-    the store's own shape carries rather than asking Hermod to invent one.
+    the store's own shape carries rather than asking Hermod to invent one. ``modified`` defaults
+    to the creation date, because the store's column is never empty.
     """
+    modified_date = modified or created
     columns = [
         "uuid", "user_id", "record_type", "project", "title", "tags",
         "created_date", "modified_date", "archived_date", "deleted_date",
@@ -418,7 +421,7 @@ def _row(
     ]
     values: list[object] = [
         f"uuid-{table}-{title}", USER, record_type, project, title, "[]",
-        created, created, archived, deleted, f"# {title}\n\nbody of {title}\n", summary,
+        created, modified_date, archived, deleted, f"# {title}\n\nbody of {title}\n", summary,
     ]
     if table == "memory_record":
         columns.insert(2, "agent_id")
@@ -446,6 +449,41 @@ def test_the_newest_live_episode_is_read_per_project(store) -> None:
     assert [e.title for e in found] == ["newer", "other"]
     assert [e.project for e in found] == ["one", "two"]
     assert found[0].full_content.startswith("# newer")
+
+
+def test_the_most_recently_modified_episode_is_the_newest_not_the_latest_created(store) -> None:
+    """An episode is a rolling record: the one worked on last carries the latest open items.
+
+    The older-created episode was modified after the newer-created one, so ordering by creation
+    date would return the wrong row.
+    """
+    _row(store, table="memory_record", record_type=EPISODE_TYPE, title="started late",
+         project=PROJECT, created="2026-01-05T00:00:00+00:00",
+         modified="2026-01-06T00:00:00+00:00")
+    _row(store, table="memory_record", record_type=EPISODE_TYPE, title="started early",
+         project=PROJECT, created="2026-01-01T00:00:00+00:00",
+         modified="2026-01-09T00:00:00+00:00")
+
+    found = store.newest_episode_per_project(agent=AGENT, projects=[PROJECT])
+
+    assert [e.title for e in found] == ["started early"]
+
+
+def test_equal_modification_dates_fall_back_to_creation_date_then_row_order(store) -> None:
+    _row(store, table="memory_record", record_type=EPISODE_TYPE, title="created first",
+         project="one", created="2026-01-01T00:00:00+00:00",
+         modified="2026-01-09T00:00:00+00:00")
+    _row(store, table="memory_record", record_type=EPISODE_TYPE, title="created later",
+         project="one", created="2026-01-03T00:00:00+00:00",
+         modified="2026-01-09T00:00:00+00:00")
+    _row(store, table="memory_record", record_type=EPISODE_TYPE, title="row one",
+         project="two", created="2026-01-02T00:00:00+00:00")
+    _row(store, table="memory_record", record_type=EPISODE_TYPE, title="row two",
+         project="two", created="2026-01-02T00:00:00+00:00")
+
+    found = store.newest_episode_per_project(agent=AGENT, projects=["one", "two"])
+
+    assert [e.title for e in found] == ["created later", "row two"]
 
 
 def test_an_archived_or_tombstoned_episode_is_not_carried_forward(store) -> None:

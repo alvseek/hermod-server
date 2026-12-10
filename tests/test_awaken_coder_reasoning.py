@@ -173,6 +173,17 @@ def test_awaken_coder_loads_whole_rules_only_with_the_bodies_flag() -> None:
     assert "With `--bodies`, read `coding_lane`, `shared.reasoning` and `reasoning` instead" in text
 
 
+def test_an_empty_coding_lane_still_loads_munnins_index() -> None:
+    # The coding step is the only place the index instruction lives, so an empty lane must
+    # not skip it: a workspace with no coding rules would lose every core rule's fetch.
+    text = _served("awaken-coder", "software-architect")
+    assert "If the coding lane is empty, skip this step" not in text
+    assert (
+        "An empty coding lane leaves only the coding rows out: still read Munnin’s two "
+        "lanes and follow them as above."
+    ) in text
+
+
 def test_the_index_flag_of_the_trial_is_still_accepted() -> None:
     text = _served("awaken-coder", "software-architect --index")
     assert "`software-architect --index`" in text

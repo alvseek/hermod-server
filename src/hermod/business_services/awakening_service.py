@@ -161,8 +161,8 @@ class AwakeningService:
         )
         for pattern in lane:
             title = pattern.title or pattern.uuid
-            match = _FINAL_CONCLUSION.search(pattern.full_content or "")
-            conclusion = " ".join(match.group(1).split()) if match else ""
+            # The same derivation as the index rows, so a file line and an index line agree.
+            conclusion = _final_conclusion(pattern.full_content or "")
             if not conclusion:
                 skipped.append(title)
                 continue

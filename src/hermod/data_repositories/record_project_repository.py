@@ -378,6 +378,11 @@ class RecordProjectRepository:
         episode is absent rather than empty, so a caller can tell "no episode" from "an
         episode with no body".
 
+        "Newest" is the latest ``modified_date``, falling back to ``created_date`` for a row
+        that has none, then ``created_date`` and ``id`` to break ties. An episode is a rolling
+        record, so the date it was last worked on says which one carries the latest open items,
+        not the date its theme started.
+
         **Both lifecycle columns are filtered here, and ``_select`` filters only one of
         them.** ``_select``'s note that "nothing archives today" is a fact about context rows;
         Munnin archives *episodes*, so an archived one is retired context and must not be
@@ -392,7 +397,8 @@ class RecordProjectRepository:
                 "SELECT DISTINCT ON (project) * FROM memory_record "
                 "WHERE user_id = %s AND agent_id = %s AND record_type = %s "
                 "AND project = ANY(%s) AND deleted_date IS NULL AND archived_date IS NULL "
-                "ORDER BY project, created_date DESC, id DESC",
+                "ORDER BY project, COALESCE(modified_date, created_date) DESC, "
+                "created_date DESC, id DESC",
                 (self._user_id, agent, EPISODE_TYPE, list(projects)),
             )
             rows = cur.fetchall()

@@ -127,9 +127,9 @@ class ProjectRepository(Protocol):
     ) -> Sequence[EpisodeIndexEntry]:
         """Every live episode of the set, newest first, **without bodies**.
 
-        The index half of the awakening's episodic part: the newest body per project is what
-        carries work forward, and the rest of the set is what tells a caller what else is
-        there. Named columns rather than ``*``, because the point of this read is that it does
-        not drag bodies a caller will not use. Episodes are agent-scoped, so ``agent`` is
-        required."""
+        The index half of the awakening's episodic part: the home project's and the set's
+        newest bodies are what carry work forward, and the rest of the set is what tells a
+        caller what else is there. Named columns rather than ``*``, because the point of this
+        read is that it does not drag bodies a caller will not use. Episodes are agent-scoped,
+        so ``agent`` is required."""
         ...

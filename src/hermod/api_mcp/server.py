@@ -216,7 +216,7 @@ def _register_awakening(mcp: FastMCP, awakening: AwakeningService) -> None:
         ] = "bodies",
     ) -> dict[str, Any]:
         """One call for a coding awakening: the coding lane, the project set's episode index and
-        its newest episode per project, that set's project context index, and its orientation maps.
+        at most two episode pages, that set's project context index, and its orientation maps.
 
         The overlay's ``/awaken-coder`` procedure issues this call together with Munnin's
         ``awaken``; together the two are the whole awakening.
@@ -226,6 +226,13 @@ def _register_awakening(mcp: FastMCP, awakening: AwakeningService) -> None:
         the whole set, because the related set widens the recall rather than moving the session. A
         reordered list makes a different repository the session's home.
 
+        ``episodes`` holds at most two rows: the home project's newest live episode, then the
+        newest live episode of the whole set when that is a different episode. With no home
+        episode, the set's newest is the only row. "Newest" is the latest ``modified_date``,
+        falling back to ``created_date``. The other projects' episodes are in ``episode_index``
+        without bodies; read one with Munnin's ``get_memory(uuid)`` when the work touches
+        that repository.
+
         Each row of ``episodes`` is a **page**, not the whole rolling body: up to three timestamp
         groups, with ``blocks_returned``/``blocks_total`` and a ``next_cursor`` when more remains.
         Every row carries ``uuid``, because finishing the read is Munnin's
@@ -233,7 +240,8 @@ def _register_awakening(mcp: FastMCP, awakening: AwakeningService) -> None:
         and that is the only address it accepts. ``episode_index`` is unchanged.
         Read-only; returns coding_lane (or coding_lane_index), episode_index, episodes,
         context_index and maps.
-        A project without an episode or map is absent from that section, not auto-created.
+        A project without an episode or map is absent from that section, not auto-created. Each
+        episode row names its own ``project``, so a set's newest never passes for the home's.
         Follow read_procedure("awaken-coder") for repository resolution and processing.
         """
         return awakening.awaken(domain=domain, projects=projects, reasoning=reasoning)

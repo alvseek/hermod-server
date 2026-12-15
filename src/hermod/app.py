@@ -21,6 +21,7 @@ reachable at all.
 
 from __future__ import annotations
 
+import hashlib
 from collections.abc import Sequence
 from urllib.parse import urlsplit
 
@@ -131,6 +132,21 @@ def is_loopback_host(host: str | None) -> bool:
 def is_loopback_url(url: str) -> bool:
     """Whether ``url`` names this machine and nothing beyond it."""
     return is_loopback_host(urlsplit(url).hostname)
+
+
+def _etag_matches(header: str | None, etag: str) -> bool:
+    """Whether an ``If-None-Match`` header lists ``etag`` (weak comparison, or ``*``)."""
+    if not header:
+        return False
+    for raw in header.split(","):
+        candidate = raw.strip()
+        if candidate == "*":
+            return True
+        if candidate.startswith("W/"):
+            candidate = candidate[2:].strip()
+        if candidate == etag:
+            return True
+    return False
 
 
 class LogtoAuthProvider(RemoteAuthProvider):
@@ -331,19 +347,25 @@ def build_app(config: Config | None = None, auth: AuthProvider | None = None) ->
         )
 
     async def serve_content(request: Request) -> Response:
-        """One served template by name, byte for byte, on the public face.
+        """One served resource by name, byte for byte, with an ETag on the public face.
 
         The route's shape is its guard: ``{name}`` cannot hold a slash, and the name is looked up
         in the served set rather than joined into a path, so a traversal attempt is simply an
         unknown name. It sits on the parent app beside ``/health`` and therefore outside the
-        mounted MCP face's guard, because a template is public content in a public repository
+        mounted MCP face's guard, because a resource is public content in a public repository
         and the token lives with the client rather than with the agent's own shell call.
         """
+        name = request.path_params["name"]
         try:
-            body = content.read_resource_bytes(request.path_params["name"])
+            body = content.read_resource_bytes(name)
         except KeyError:
             return Response(status_code=404)
-        return Response(content=body, media_type="text/markdown")
+        etag = '"' + hashlib.sha256(body).hexdigest() + '"'
+        headers = {"ETag": etag}
+        if _etag_matches(request.headers.get("if-none-match"), etag):
+            return Response(status_code=304, headers=headers)
+        media_type = "text/x-python" if content.is_script(name) else "text/markdown"
+        return Response(content=body, media_type=media_type, headers=headers)
     # Resolve the caller and its workspace once per store request, never for public content.
     resolver = TenantResolver(db_url=config.db_url)
 

@@ -47,6 +47,16 @@ _COMPONENTS_DIR = "components"
 # ``plan-templates/``. The resource namespace is flat across both, because MCP resources are
 # addressed by name, so a stem has to be unique and the earlier source wins.
 _RESOURCE_DIRS = ("templates", "plan-templates")
+_SCRIPTS_DIR = "scripts"
+# Agent-facing executable scripts served beside templates. Only a script a served procedure
+# tells an agent to RUN belongs here; authored name -> (title, description), because Python
+# source has no prose opening paragraph to derive either from.
+_SERVED_SCRIPTS: dict[str, tuple[str, str]] = {
+    "git-check": (
+        "Git Check",
+        "Discover the home-first repository list for a coding awakening from a selected directory.",
+    ),
+}
 _ARGUMENTS_PLACEHOLDER = "$ARGUMENTS"
 
 # The server's only say over the overlay's content.
@@ -461,8 +471,22 @@ class ContentLoader:
 
     # --- resources (templates, verbatim) ---------------------------------------
 
+    def _script_path(self, name: str) -> Path | None:
+        """The served ``scripts/<name>.py`` file, when allowlisted and present."""
+        if name not in _SERVED_SCRIPTS:
+            return None
+        for source in self._sources:
+            candidate = safe_path(source.root, Path(_SCRIPTS_DIR) / f"{name}.py")
+            if candidate.is_file():
+                return candidate
+        return None
+
+    def is_script(self, name: str) -> bool:
+        """True when ``name`` is a served script rather than a template."""
+        return name in _SERVED_SCRIPTS
+
     def list_resources(self) -> list[str]:
-        """The served resource names — every template file, from either resource directory.
+        """The served resource names — template stems plus allowlisted scripts.
 
         A name carried by two sources resolves to the earlier one, and within a source to
         ``templates/`` first. The flat set is what both the MCP resources and the content route
@@ -480,10 +504,18 @@ class ContentLoader:
                             continue
                         if path.is_file():
                             names.add(path.stem)
+        for name in _SERVED_SCRIPTS:
+            if self._script_path(name) is not None:
+                names.add(name)
         return sorted(names)
 
     def _resource_path(self, name: str) -> Path:
         """The source file of a served resource. Raises ``KeyError`` if absent."""
+        if name in _SERVED_SCRIPTS:
+            path = self._script_path(name)
+            if path is not None:
+                return path
+            raise KeyError(f"unknown resource: {name}")
         for source in self._sources:
             for dirname in _RESOURCE_DIRS:
                 directory = safe_path(source.root, dirname)
@@ -518,11 +550,18 @@ class ContentLoader:
         return match.group(1) if match else None
 
     def title_resource(self, name: str) -> str:
-        """A display title for a resource, from its own ``#`` heading."""
+        """A display title for a resource: authored for a script, heading-derived for a template."""
+        if self.is_script(name):
+            return _SERVED_SCRIPTS[name][0]
         return _h1_title(self.get_resource(name)) or name
 
     def describe_resource(self, name: str) -> str:
-        """A one-line purpose for a resource, read from the template itself."""
+        """A one-line purpose for a resource, from the template itself or the script allowlist."""
+        if self.is_script(name):
+            return (
+                f"{_SERVED_SCRIPTS[name][1]} Read with read_resource; fetching the script "
+                "does not save or execute it. Follow the calling procedure before running it."
+            )
         purpose = _lead_sentence(self.get_resource(name)) or f"Template '{name}'."
         return (
             f"{purpose} Read verbatim with read_resource and use the relevant procedure "

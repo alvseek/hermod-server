@@ -277,12 +277,13 @@ def _register_content(mcp: FastMCP, content: ContentLoader) -> None:
         return fn
 
     for name in content.list_resources():
+        script = content.is_script(name)
         mcp.resource(
-            f"resource://templates/{name}",
+            f"resource://{'scripts' if script else 'templates'}/{name}",
             name=name,
             title=content.title_resource(name),
             description=content.describe_resource(name),
-            mime_type="text/markdown",
+            mime_type="text/x-python" if script else "text/markdown",
             # A fill-in template is written by an agent and read by nobody else, so the audience
             # is the assistant. The priority sits near the floor because `priority` scores whether
             # a client should pull something into context unasked, and a template earns its place

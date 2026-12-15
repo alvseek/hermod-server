@@ -89,6 +89,22 @@ async def test_a_client_lists_the_served_resources(mcp: FastMCP) -> None:
     ]
 
 
+async def test_the_script_resource_uses_the_scripts_uri_and_python_mime(mcp: FastMCP) -> None:
+    async with Client(mcp) as client:
+        resources = {resource.name: resource for resource in await client.list_resources()}
+        contents = await client.read_resource("resource://scripts/git-check")
+    script = resources["git-check"]
+    assert str(script.uri) == "resource://scripts/git-check"
+    assert script.mime_type == "text/x-python"
+    assert "git-check" not in {
+        resource.name
+        for resource in resources.values()
+        if str(resource.uri).startswith("resource://templates/")
+    }
+    expected = (CONTENT / "scripts" / "git-check.py").read_text(encoding="utf-8")
+    assert contents[0].text == expected
+
+
 async def test_read_procedure_round_trips(mcp: FastMCP) -> None:
     async with Client(mcp) as client:
         result = await client.call_tool("read_procedure", {"name": "awaken-coder"})
@@ -373,4 +389,7 @@ async def test_all_sources_share_native_and_tool_metadata() -> None:
             assert not argument.required
     for resource in resources:
         assert resource.description == resource_rows[resource.name]["description"]
-        assert "fetching does not create" in resource.description
+        if content.is_script(resource.name):
+            assert "fetching the script does not save or execute it" in resource.description
+        else:
+            assert "fetching does not create" in resource.description

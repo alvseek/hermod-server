@@ -29,6 +29,7 @@ CONTENT = ROOT / "agent-memory-project"
 SERVED = [
     "anchor-coding-memory",
     "awaken-coder",
+    "git-check",
     "load-project-context",
     "map-orientation",
     "project-wrap-up",

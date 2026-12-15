@@ -18,6 +18,7 @@ CONTENT = ROOT / "agent-memory-project"
 SERVED = [
     "anchor-coding-memory",
     "awaken-coder",
+    "git-check",
     "load-project-context",
     "map-orientation",
     "project-wrap-up",
@@ -155,10 +156,44 @@ def test_an_unknown_prompt_raises(loader: ContentLoader) -> None:
 
 
 def test_components_are_inlined_into_the_served_prompt(loader: ContentLoader) -> None:
-    raw = (CONTENT / "procedures" / "awaken-coder.md").read_text(encoding="utf-8")
-    served = loader.get_prompt("awaken-coder")
+    raw = (CONTENT / "procedures" / "set-project-task-workflow.md").read_text(encoding="utf-8")
+    served = loader.get_prompt("set-project-task-workflow")
     assert "/components/" not in served, "a component link survived composition"
     assert len(served) > len(raw), "no component body was inserted"
+
+
+def test_the_served_awaken_coder_hands_project_discovery_to_git_check(
+    loader: ContentLoader,
+) -> None:
+    served = loader.get_prompt("awaken-coder")
+    step = (
+        "Run `/git-check` passing the current full directory as its argument and pass its "
+        "result unchanged as the `projects` argument to `awaken_coder`."
+    )
+    assert step in served
+    for manual in (
+        "Traverse submodules recursively",
+        "git ls-files --stage",
+        "git remote get-url origin",
+    ):
+        assert manual not in served
+    assert "git-check" in loader.list_prompts()
+    assert "git remote get-url origin" in loader.get_prompt("set-project-task-workflow")
+
+
+def test_the_served_git_check_keeps_pinned_delivery_and_argument(
+    loader: ContentLoader,
+) -> None:
+    authored = loader.get_prompt("git-check")
+    assert "$ARGUMENTS" in authored
+    served = loader.get_prompt("git-check", "C:/Work/my project")
+    assert "/git-check" in served
+    assert "C:/Work/my project" in served
+    assert "$ARGUMENTS" not in served
+    assert "https://raw.githubusercontent.com/alvseek/agent-memory-project/" in served
+    assert ".hermod/git-check/<version>/git-check.py" in served
+    assert "never caches the project list" in served
+    assert loader.argument_prompt("git-check")[0] == "directory"
 
 
 def test_templates_are_not_inlined(loader: ContentLoader) -> None:

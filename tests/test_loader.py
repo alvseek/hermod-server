@@ -53,7 +53,14 @@ def test_every_resource_file_is_served_once(loader: ContentLoader) -> None:
         for dirname in ("templates", "plan-templates")
         for path in (source.root / dirname).glob("*.md")
     ]
-    assert len(loader.list_resources()) == len(files)
+    scripts = [
+        path
+        for source in loader.sources()
+        if (source.root / "scripts").is_dir()
+        for path in (source.root / "scripts").glob("*.py")
+        if loader.is_script(path.stem)
+    ]
+    assert len(loader.list_resources()) == len(files) + len(scripts)
 
 
 def test_a_source_with_no_resource_directories_contributes_nothing(tmp_path: Path) -> None:
@@ -197,16 +204,23 @@ def test_the_served_git_check_keeps_pinned_delivery_and_argument(
     assert "raw.githubusercontent.com" not in served
     assert 'DEFAULT_BASE_URL = "https://hermod.lok.quest"' in served
     assert 'RESOURCE_PATH = "/content/git-check"' in served
-    assert 'VERSION = "2026-12-15"' in served
-    assert ".hermod/git-check/<version>/git-check.py" in served
+    assert "VERSION =" not in served and "DIGEST =" not in served
+    assert "If-None-Match" in served
+    assert "~/.hermod/git-check/current/git-check.py" in served
+    assert "~/.hermod/git-check/current/git-check.etag" in served
     assert "never caches the project list" in served
     assert loader.argument_prompt("git-check")[0] == "directory"
 
 
 def test_the_git_check_script_is_served_byte_for_byte(loader: ContentLoader) -> None:
-    expected = (CONTENT / "templates" / "git-check.md").read_bytes()
+    expected = (CONTENT / "scripts" / "git-check.py").read_bytes()
+    assert loader.is_script("git-check") is True
+    assert loader.is_script("project-context-template") is False
     assert loader.read_resource_bytes("git-check") == expected
-    assert 'VERSION = "2026-12-15"' in loader.get_resource("git-check")
+    assert loader.get_resource("git-check") == expected.decode("utf-8")
+    assert loader.title_resource("git-check") == "Git Check"
+    assert loader.template_version("git-check") is None
+    assert "Discover the home-first repository list" in loader.describe_resource("git-check")
 
 
 def test_templates_are_not_inlined(loader: ContentLoader) -> None:

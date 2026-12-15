@@ -10,6 +10,7 @@ configurations build, which are refused, and that the refusal is loud rather tha
 
 from __future__ import annotations
 
+import hashlib
 from pathlib import Path
 
 import pytest
@@ -70,6 +71,26 @@ def test_a_template_downloads_byte_for_byte() -> None:
     assert response.status_code == 200
     assert response.content == path.read_bytes()
     assert response.headers["content-type"].startswith("text/markdown")
+
+
+def test_a_script_downloads_with_python_media_type_and_etag() -> None:
+    path = CONTENT / "scripts" / "git-check.py"
+    body = path.read_bytes()
+    etag = '"' + hashlib.sha256(body).hexdigest() + '"'
+    with TestClient(build_app(_config(content_roots=(CONTENT,)))) as client:
+        response = client.get("/content/git-check")
+        assert response.status_code == 200
+        assert response.content == body
+        assert response.headers["content-type"].startswith("text/x-python")
+        assert response.headers["etag"] == etag
+        for matching in (etag, f"W/{etag}", f'"other", {etag}', "*"):
+            cached = client.get("/content/git-check", headers={"If-None-Match": matching})
+            assert cached.status_code == 304, matching
+            assert cached.content == b""
+            assert cached.headers["etag"] == etag
+        changed = client.get("/content/git-check", headers={"If-None-Match": '"different"'})
+        assert changed.status_code == 200
+        assert changed.content == body
 
 
 def test_an_unknown_name_is_a_404_and_traversal_cannot_be_expressed() -> None:

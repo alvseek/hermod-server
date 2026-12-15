@@ -145,7 +145,10 @@ def test_the_exclusions_are_absent_and_unreachable(loader: ContentLoader) -> Non
 
 def test_overlay_resources_are_served(loader: ContentLoader) -> None:
     assert loader.list_resources() == [
-        "coding-anchor-installer", "orientation-map-template", "project-context-template",
+        "coding-anchor-installer",
+        "git-check",
+        "orientation-map-template",
+        "project-context-template",
     ]
 
 
@@ -190,10 +193,20 @@ def test_the_served_git_check_keeps_pinned_delivery_and_argument(
     assert "/git-check" in served
     assert "C:/Work/my project" in served
     assert "$ARGUMENTS" not in served
-    assert "https://raw.githubusercontent.com/alvseek/agent-memory-project/" in served
+    assert "`GET /content/git-check`" in served
+    assert "raw.githubusercontent.com" not in served
+    assert 'DEFAULT_BASE_URL = "https://hermod.lok.quest"' in served
+    assert 'RESOURCE_PATH = "/content/git-check"' in served
+    assert 'VERSION = "2026-12-15"' in served
     assert ".hermod/git-check/<version>/git-check.py" in served
     assert "never caches the project list" in served
     assert loader.argument_prompt("git-check")[0] == "directory"
+
+
+def test_the_git_check_script_is_served_byte_for_byte(loader: ContentLoader) -> None:
+    expected = (CONTENT / "templates" / "git-check.md").read_bytes()
+    assert loader.read_resource_bytes("git-check") == expected
+    assert 'VERSION = "2026-12-15"' in loader.get_resource("git-check")
 
 
 def test_templates_are_not_inlined(loader: ContentLoader) -> None:
@@ -262,7 +275,8 @@ def test_a_resource_is_served_verbatim(loader: ContentLoader) -> None:
 def test_the_served_templates_carry_a_version_stamp(loader: ContentLoader) -> None:
     """Every served template must carry a stamp: it is what a store write has to declare."""
     for name in loader.list_resources():
-        if name == "coding-anchor-installer":  # Executable resource, never used in a store write.
+        # Executable resources, never used as store templates.
+        if name in {"coding-anchor-installer", "git-check"}:
             continue
         stamp = loader.template_version(name)
         assert stamp, f"template {name!r} carries no template_version stamp"

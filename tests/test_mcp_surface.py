@@ -83,6 +83,7 @@ async def test_a_client_lists_the_served_resources(mcp: FastMCP) -> None:
         resources = await client.list_resources()
     assert sorted(r.name for r in resources) == [
         "coding-anchor-installer",
+        "git-check",
         "orientation-map-template",
         "project-context-template",
     ]

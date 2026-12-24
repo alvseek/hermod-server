@@ -21,8 +21,8 @@ dependencies = [
 
 [tool.uv.sources]
 procedure-composer = { git = "https://github.com/alvseek/agent-memory-system.git", rev = "4f1dab49ecebfd54a27ebcfcd681b3cbb032756d", subdirectory = "packages/procedure-composer" }
-valaskjalf-memory = { git = "https://github.com/alvseek/valaskjalf.git", rev = "579161995e4dec864c9d865a668548c1c5787ac3", subdirectory = "packages/memory" }
-valaskjalf-workspace-access = { git = "https://github.com/alvseek/valaskjalf.git", rev = "579161995e4dec864c9d865a668548c1c5787ac3" }
+valaskjalf-memory = { git = "https://github.com/alvseek/valaskjalf.git", rev = "e5d888656db47c29e4a737dbc5e8e236939cf75e", subdirectory = "packages/memory" }
+valaskjalf-workspace-access = { git = "https://github.com/alvseek/valaskjalf.git", rev = "e5d888656db47c29e4a737dbc5e8e236939cf75e" }
 
 [project.scripts]
 hermod = "hermod.__main__:main"

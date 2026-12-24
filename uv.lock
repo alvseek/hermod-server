@@ -467,8 +467,8 @@ requires-dist = [
     { name = "psycopg", extras = ["binary", "pool"], specifier = ">=3.3.6" },
     { name = "starlette", specifier = ">=1.6" },
     { name = "uvicorn", specifier = ">=0.52.1" },
-    { name = "valaskjalf-memory", extras = ["postgres"], git = "https://github.com/alvseek/valaskjalf.git?subdirectory=packages%2Fmemory&rev=e5d888656db47c29e4a737dbc5e8e236939cf75e" },
-    { name = "valaskjalf-workspace-access", extras = ["postgres"], git = "https://github.com/alvseek/valaskjalf.git?rev=e5d888656db47c29e4a737dbc5e8e236939cf75e" },
+    { name = "valaskjalf-memory", extras = ["postgres"], git = "https://github.com/alvseek/valaskjalf.git?subdirectory=packages%2Fmemory&rev=4e024e7bb42ebae8515336cbd0d5646bcad709c0" },
+    { name = "valaskjalf-workspace-access", extras = ["postgres"], git = "https://github.com/alvseek/valaskjalf.git?rev=4e024e7bb42ebae8515336cbd0d5646bcad709c0" },
 ]
 
 [package.metadata.requires-dev]
@@ -1506,7 +1506,7 @@ wheels = [
 [[package]]
 name = "valaskjalf-memory"
 version = "0.1.0"
-source = { git = "https://github.com/alvseek/valaskjalf.git?subdirectory=packages%2Fmemory&rev=e5d888656db47c29e4a737dbc5e8e236939cf75e#e5d888656db47c29e4a737dbc5e8e236939cf75e" }
+source = { git = "https://github.com/alvseek/valaskjalf.git?subdirectory=packages%2Fmemory&rev=4e024e7bb42ebae8515336cbd0d5646bcad709c0#4e024e7bb42ebae8515336cbd0d5646bcad709c0" }
 dependencies = [
     { name = "valaskjalf-workspace-access" },
 ]
@@ -1520,7 +1520,7 @@ postgres = [
 [[package]]
 name = "valaskjalf-workspace-access"
 version = "0.1.0"
-source = { git = "https://github.com/alvseek/valaskjalf.git?rev=e5d888656db47c29e4a737dbc5e8e236939cf75e#e5d888656db47c29e4a737dbc5e8e236939cf75e" }
+source = { git = "https://github.com/alvseek/valaskjalf.git?rev=4e024e7bb42ebae8515336cbd0d5646bcad709c0#4e024e7bb42ebae8515336cbd0d5646bcad709c0" }
 
 [package.optional-dependencies]
 postgres = [

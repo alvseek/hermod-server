@@ -1,9 +1,8 @@
-"""Hermod's page helper, run against the artifact Munnin's contract owns.
+"""Hermod's page helper, run against the shared vectors.
 
-This module is the *parity* half of the design: Hermod houses its own implementation so the two
-servers stay independently deployable, and the shared vector file is what keeps that honest. The
-checksum below is the same one Munnin's ``tests/business_services/test_episode_page.py`` pins, so a
-change to one copy that is not made to the other fails loudly instead of drifting quietly.
+The page calculation comes from the shared Memory package, which Munnin uses too. These tests
+prove that the version this server pins, called under Hermod's own names, still follows the
+contract. The checksum below is the one Munnin's and the package's tests pin.
 """
 
 from __future__ import annotations

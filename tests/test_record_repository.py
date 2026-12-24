@@ -644,3 +644,24 @@ def test_the_schema_copy_carries_every_column_the_code_names(
     named = set(insert) | set(_READ_BY_NAME) | ({"agent_id"} if table == "memory_record" else set())
     missing = named - present
     assert not missing, f"{table} lacks {sorted(missing)}, which the code names"
+
+# --- moving an entry back to a layer it came from -------------------------------------
+
+
+@pytest.mark.parametrize("scope", [ContextScope.agent, ContextScope.shared])
+def test_an_entry_can_return_to_the_layer_it_came_from(store, scope: ContextScope) -> None:
+    if scope is ContextScope.agent:
+        created = store.create_agent_context_entry(_entry("build", scope=scope), agent=AGENT)
+        store.promote_context_entry(uuid=created.uuid)
+        returned = store.demote_context_entry(uuid=created.uuid, agent=AGENT)
+    else:
+        created = store.create_shared_context_entry(_entry("build"))
+        store.demote_context_entry(uuid=created.uuid, agent=AGENT)
+        returned = store.promote_context_entry(uuid=created.uuid)
+    assert (returned.uuid, returned.scope) == (created.uuid, scope)
+    assert returned.full_content == created.full_content
+    listed = [
+        *store.list_shared_context(project=PROJECT),
+        *store.list_agent_context(project=PROJECT, agent=AGENT),
+    ]
+    assert [entry.uuid for entry in listed] == [created.uuid]

@@ -47,6 +47,7 @@ from hermod.configuration.config import Config, load_config
 from hermod.content.loader import ContentLoader, ContentSource
 from hermod.data_repositories.project_repository import ProjectRepository
 from hermod.data_repositories.record_project_repository import RecordProjectRepository
+from hermod.logger.privacy import keep_values_out_of_logs
 
 #: Where the MCP face is mounted, and therefore the address a client connects to.
 MCP_MOUNT_PATH = "/mcp"
@@ -331,6 +332,7 @@ def build_app(config: Config | None = None, auth: AuthProvider | None = None) ->
     switches auth off. The one way to run without verification is to configure no issuer at all,
     which ``build_auth`` grants only for a loopback public URL and bind.
     """
+    keep_values_out_of_logs()
     config = config or load_config()
     auth = auth if auth is not None else build_auth(config)
     validate_store(config)

@@ -21,15 +21,29 @@ from collections.abc import Iterator, Sequence
 from contextlib import AbstractContextManager, contextmanager
 
 import psycopg
-from valaskjalf_memory.entities import EpisodeMetadata, MemoryRecord, RecordType, SharedRecord
+from valaskjalf_memory.entities import (
+    EpisodeMetadata,
+    GrepHit,
+    MemoryRecord,
+    RecordType,
+    SearchHit,
+    SharedRecord,
+)
 from valaskjalf_memory.errors import MissingAgent
 from valaskjalf_memory.opening import Storage
 from valaskjalf_memory.postgres_project import MAP_TITLE, PostgresProjectView
 from valaskjalf_memory.rows import COL, SHARED_COL
+from valaskjalf_memory.search import Filters
 from valaskjalf_workspace_access import PostgresWorkspaceAccess
 
 from hermod.data_entities.awakening import CodingPattern, Episode, EpisodeIndexEntry
-from hermod.data_entities.project_context import ContextEntry, ContextScope, OrientationMap
+from hermod.data_entities.project_context import (
+    ContextEntry,
+    ContextHit,
+    ContextPage,
+    ContextScope,
+    OrientationMap,
+)
 
 __all__ = [
     "CODING_REASONING_TYPE",
@@ -136,6 +150,38 @@ class RecordProjectRepository:
                 )
             )
 
+    def search_context(
+        self,
+        text: str,
+        *,
+        project: str | None,
+        agent: str | None,
+        tag: str | None,
+        limit: int,
+    ) -> ContextPage:
+        """Word search over the live entries the view lets this caller see, best match first."""
+        page = self._view.find(text, filters=_filters(project, agent, tag), limit=limit)
+        return ContextPage(total=page.total, hits=[_to_hit(hit) for hit in page.hits])
+
+    def grep_context(
+        self,
+        pattern: str,
+        *,
+        case_sensitive: bool,
+        project: str | None,
+        agent: str | None,
+        tag: str | None,
+        limit: int,
+    ) -> ContextPage:
+        """Regex search over the same entries, newest change first."""
+        page = self._view.grep(
+            pattern,
+            case_sensitive=case_sensitive,
+            filters=_filters(project, agent, tag),
+            limit=limit,
+        )
+        return ContextPage(total=page.total, hits=[_to_hit(hit) for hit in page.hits])
+
     def promote_context_entry(self, *, uuid: str) -> ContextEntry:
         """Move one entry from the agent layer into the shared one, keeping its uuid."""
         return _to_entry(self._view.promote_note(uuid))
@@ -211,6 +257,36 @@ def _to_entry(record: SharedRecord) -> ContextEntry:
         deleted_date=record.deleted_date,
         full_content=record.full_content,
     )
+
+
+def _filters(project: str | None, agent: str | None, tag: str | None) -> Filters:
+    """The caller's narrowing. An empty agent names none, as a listing would refuse it; the view
+    adds the boundary itself (live notes, no maps, this account)."""
+    return Filters(agent_id=agent or None, project=project, tag=tag)
+
+
+#: A regex hit names the package's field; Hermod calls the title a theme, as its listings do.
+_FIELD = {"title": "theme"}
+
+
+def _to_hit(hit: SearchHit | GrepHit) -> ContextHit:
+    """One hit labelled the way a listing labels an entry: an owner means the agent layer."""
+    found = ContextHit(
+        uuid=hit.uuid,
+        project=hit.project,
+        scope=ContextScope.shared if hit.agent_id is None else ContextScope.agent,
+        theme=hit.title,
+        content_summary=hit.content_summary,
+        tags=hit.tags,
+        created_date=hit.created_date,
+        modified_date=hit.modified_date,
+    )
+    if isinstance(hit, GrepHit):
+        found.matched_in = _FIELD.get(hit.matched_in, hit.matched_in)
+        found.line = hit.line
+    else:
+        found.snippet = hit.snippet
+    return found
 
 
 def _to_map(record: SharedRecord) -> OrientationMap:

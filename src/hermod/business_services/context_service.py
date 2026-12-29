@@ -1,9 +1,9 @@
 """The project store's service layer — the ops the served ``db`` mechanics call.
 
-Discovery and creation are this layer's: the two lists, the two creates, the two direction ops
-and the map's three. Everything addressed by a uuid that already exists is the memory layer's
-own, named by ``db.md``'s op definitions rather than implemented here, which is why no method
-below writes a body, a metadata field or a lifecycle flag.
+Discovery and creation are this layer's: the two lists, the two searches, the two creates, the
+two direction ops and the map's three. Everything addressed by a uuid that already exists is the
+memory layer's own, named by ``db.md``'s op definitions rather than implemented here, which is why
+no method below writes a body, a metadata field or a lifecycle flag.
 
 **Three ops exist only as text, and that is structural.** ``§ ensure-context-dir`` has no
 directory to ensure, ``§ update-context-index`` projects a SELECT over the rows, and
@@ -27,7 +27,14 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
 
-from hermod.data_entities.project_context import ContextEntry, ContextScope, OrientationMap
+from valaskjalf_memory.search import DEFAULT_LIMIT
+
+from hermod.data_entities.project_context import (
+    ContextEntry,
+    ContextPage,
+    ContextScope,
+    OrientationMap,
+)
 from hermod.data_repositories.project_repository import ProjectRepository
 
 #: The markdown backend's split point, carried here as a refusal point on creation.
@@ -158,6 +165,42 @@ class ContextService:
             repo.create_agent_context_entry(entry, agent=agent)
             if scope is ContextScope.agent
             else repo.create_shared_context_entry(entry)
+        )
+
+    # --- search ---
+
+    def search_context(
+        self,
+        *,
+        text: str,
+        project: str | None = None,
+        agent: str | None = None,
+        tag: str | None = None,
+        limit: int = DEFAULT_LIMIT,
+    ) -> ContextPage:
+        """Word search over live entries: shared ones, and ``agent``'s own when it is named."""
+        return self._repo().search_context(
+            text, project=project, agent=agent, tag=tag, limit=limit
+        )
+
+    def grep_context(
+        self,
+        *,
+        pattern: str,
+        case_sensitive: bool = False,
+        project: str | None = None,
+        agent: str | None = None,
+        tag: str | None = None,
+        limit: int = DEFAULT_LIMIT,
+    ) -> ContextPage:
+        """Regex search over the same entries, newest change first."""
+        return self._repo().grep_context(
+            pattern,
+            case_sensitive=case_sensitive,
+            project=project,
+            agent=agent,
+            tag=tag,
+            limit=limit,
         )
 
     def promote_context_entry(self, *, uuid: str) -> ContextEntry:

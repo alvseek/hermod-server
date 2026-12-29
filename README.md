@@ -16,7 +16,7 @@ The two that are absent are `push-all` and `pull-all`. They compose the memory s
 
 `HERMOD_CONTENT_ROOTS` selects comma-separated roots. `HERMOD_BACKEND_DOC` selects the backend document relative to a root. The existing `storage-backends/db.md` and `storage-backends/markdown.md` values also resolve to the standardized `procedures/memory/storage-backends/` locations; a custom relative document remains supported. For Format 2, `markdown.md` selects the Markdown variant and other configured filenames select DB.
 
-Alongside the content it owns **the project store** — context entries and the orientation map — and registers one tool per `db.md` op, because those tools write and a store the overlay's procedures address has to be reachable from the same face.
+Alongside the content it owns **the project store** — context entries and the orientation map — and registers one tool per `db.md` op, plus two searches over the entries, because those tools write and a store the overlay's procedures address has to be reachable from the same face.
 
 ## Running it
 
@@ -63,6 +63,10 @@ The deployment lives in a separate private repo, `hermod-deploy`, which pins thi
 ## The store
 
 Hermod owns project-keyed memory: context entries and the orientation map. They live in the database the memory store already uses, so there is one engine and one place, and `HERMOD_DB_URL` is the only way to name it. There is no file backend and no switch: the server refuses to start without a DSN rather than serving under a guess.
+
+Two read-only tools search the context entries across projects, using the Memory package's search: `search_context(text)` finds entries holding any of the words, best match first, and `grep_context(pattern)` matches a PostgreSQL regular expression against theme, summary, tags and text, newest first, and stops after 3 seconds. Both take optional `project`, `agent` and `tag` filters and a `limit` (20 by default, at most 100), and answer `{total, hits}`. Without `agent` they read shared entries only. With an agent they also read that agent's own entries, and never another agent's or an orientation map. A hit carries the listing's metadata and either a snippet or the matching line, never the body: read the body with Munnin's `get_memory(uuid)`. Search needs the weighted `search_tsv` column from Munnin's migration `0006_search_weights.sql`, so Munnin is released with it before Hermod.
+
+Nothing a caller passes reaches the log. Every log line made by a library is reduced to its logger, place and error type, uvicorn's request lines lose their query, and a failed tool call is logged by name, field and error kind only (`hermod.logger.privacy`, the same rule Munnin applies).
 
 Munnin starts that database and Hermod only consumes it, which is why no compose lives in this repo. Migrations apply lazily on the store's first connection, so a fresh database needs no separate step.
 

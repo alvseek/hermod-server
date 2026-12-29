@@ -53,6 +53,36 @@ class ContextEntry:
 
 
 @dataclass(kw_only=True)
+class ContextHit:
+    """One entry a search found: its listing metadata and the part that matched, never the body.
+
+    ``snippet`` is set by word search: a plain-text window of the body. ``matched_in`` and
+    ``line`` are set by regex search: the field that matched (``text``, ``theme``, ``summary`` or
+    ``tags``) and the matching line, cut to 300 characters around the match.
+    """
+
+    uuid: str
+    project: str | None
+    scope: ContextScope
+    theme: str | None
+    content_summary: str | None = None
+    tags: list[str] = field(default_factory=list)
+    created_date: str | None = None
+    modified_date: str | None = None
+    snippet: str | None = None
+    matched_in: str | None = None
+    line: str | None = None
+
+
+@dataclass(kw_only=True)
+class ContextPage:
+    """One page of hits, and how many entries matched in all."""
+
+    total: int
+    hits: list[ContextHit] = field(default_factory=list)
+
+
+@dataclass(kw_only=True)
 class OrientationMap:
     """One project's orientation map, whole.
 

@@ -179,6 +179,8 @@ async def test_a_prompt_argument_fills_the_placeholder(mcp: FastMCP) -> None:
 STORE_TOOLS = {
     "list_shared_context",
     "list_agent_context",
+    "search_context",
+    "grep_context",
     "create_shared_context_entry",
     "create_agent_context_entry",
     "promote_context_entry",
@@ -215,6 +217,21 @@ async def test_the_store_tools_share_the_face(mcp: FastMCP) -> None:
         names = {tool.name for tool in await client.list_tools()}
     assert STORE_TOOLS <= names
     assert not (DROPPED_TOOLS & names)
+
+
+async def test_each_search_points_at_the_other_and_at_the_body_read(mcp: FastMCP) -> None:
+    """Every agent carries these descriptions, so they say only what a caller must know."""
+    async with Client(mcp) as client:
+        tools = {tool.name: tool for tool in await client.list_tools()}
+    for name, other in (("search_context", "grep_context"), ("grep_context", "search_context")):
+        tool = tools[name]
+        assert f"use {other}" in tool.description
+        assert "get_memory(uuid)" in tool.description
+        assert "{total, hits}" in tool.description
+        assert tool.annotations.read_only_hint is True
+        assert len(tool.description) < 500, name
+        assert set(tool.input_schema["required"]) == {"pattern" if "grep" in name else "text"}
+        assert tool.input_schema["properties"]["limit"]["default"] == 20
 
 
 async def test_the_awakening_tool_is_registered_and_refuses_an_empty_set(mcp: FastMCP) -> None:

@@ -17,7 +17,7 @@ from collections.abc import Sequence
 from typing import Protocol
 
 from hermod.data_entities.awakening import CodingPattern, Episode, EpisodeIndexEntry
-from hermod.data_entities.project_context import ContextEntry, OrientationMap
+from hermod.data_entities.project_context import ContextEntry, ContextPage, OrientationMap
 
 
 class ProjectRepository(Protocol):
@@ -59,6 +59,37 @@ class ProjectRepository(Protocol):
         """Insert one agent's entry, assigning its uuid. ``agent`` must be an existing agent
         for this account, because `memory_record` carries the owner and the token cannot supply
         one. Raises ``MissingAgentError`` when it does not exist."""
+        ...
+
+    # --- project context: search ---
+
+    def search_context(
+        self,
+        text: str,
+        *,
+        project: str | None,
+        agent: str | None,
+        tag: str | None,
+        limit: int,
+    ) -> ContextPage:
+        """Live entries holding some of the words, best match first. Shared entries always, one
+        agent's own only when ``agent`` is named; maps never. ``project`` and ``tag`` narrow it.
+        Raises ``ValueError`` for a text that is too long and for a bad limit."""
+        ...
+
+    def grep_context(
+        self,
+        pattern: str,
+        *,
+        case_sensitive: bool,
+        project: str | None,
+        agent: str | None,
+        tag: str | None,
+        limit: int,
+    ) -> ContextPage:
+        """Live entries matching a regular expression, newest change first, over the same entries
+        as ``search_context``. Raises ``ValueError`` (the package's ``InvalidPattern`` and
+        ``PatternTimeout`` among them) for a pattern it cannot use and for a bad limit."""
         ...
 
     # --- project context: the direction change ---

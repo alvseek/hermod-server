@@ -21,18 +21,24 @@ read-only hint a client shows before it lets a tool run.
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable
 from typing import Annotated, Any
 
 from fastmcp import FastMCP
 from fastmcp.server.auth import AuthProvider
+from fastmcp.server.middleware import CallNext, Middleware, MiddlewareContext
 from pydantic import Field
+from valaskjalf_memory.search import DEFAULT_LIMIT, MAX_LIMIT
 
 from hermod.api_mcp.content_prompts import ContentPromptProvider
 from hermod.business_services.awakening_service import AwakeningService, CodingReasoning
 from hermod.business_services.context_service import ContextService
 from hermod.content.loader import ContentLoader
-from hermod.data_entities.project_context import ContextEntry
+from hermod.data_entities.project_context import ContextEntry, ContextPage
+from hermod.logger.privacy import describe
+
+_log = logging.getLogger("hermod.mcp")
 
 #: What a client is told at ``initialize``. claude.ai and Claude Code inject it into the system
 #: prompt, so it is re-sent on every call of every session — which is why it is six sentences and
@@ -44,7 +50,7 @@ INSTRUCTIONS = (
     "push/pull.\n"
     'Start with read_procedure("awaken-coder") and follow it; help() lists everything served.\n'
     "Project context and the orientation map are the memory store's records, scoped by project; "
-    "the store tools create them and list them.\n"
+    "the store tools create, list and search them.\n"
     "A context entry is one of Munnin's records, so reading or editing one goes through Munnin's "
     "own ops, by the uuid a listing returned; agent memory is Munnin's too: a coding client "
     "connects both.\n"
@@ -117,6 +123,17 @@ EntryTags = Annotated[
     list[str] | None,
     Field(description="Tag strings to store on the new entry; omit/null for an empty list."),
 ]
+SearchProject = Annotated[
+    str | None, Field(description="Exact project name; omit/null to search every project.")
+]
+SearchAgent = Annotated[
+    str | None,
+    Field(description="Agent domain whose own entries are searched too; omit/null for shared."),
+]
+SearchTag = Annotated[str | None, Field(description="One tag, matched exactly; omit/null for any.")]
+SearchLimit = Annotated[
+    int, Field(description=f"Most hits returned, 1 to {MAX_LIMIT}; total counts every match.")
+]
 MapContent = Annotated[
     str,
     Field(
@@ -131,6 +148,20 @@ MapStamp = Annotated[
         "Required for create and update; the stamp is not stored."
     ),
 ]
+
+
+class _FailureLog(Middleware):
+    """Say which tool failed, on which fields and with what kind of error, but never the values.
+
+    FastMCP writes its own line with the rejected arguments in it; ``logger.privacy`` withholds
+    that text, and this line takes its place."""
+
+    async def on_call_tool(self, context: MiddlewareContext[Any], call_next: CallNext) -> Any:
+        try:
+            return await call_next(context)
+        except Exception as exc:
+            _log.warning("tool %r failed: %s", context.message.name, describe(exc))
+            raise
 
 
 def _procedure_rows(content: ContentLoader) -> list[dict[str, str]]:
@@ -158,7 +189,9 @@ def build_mcp(
     transport, so the guard covers the whole face — prompts, resources and tools — with no
     per-handler wiring.
     """
-    mcp: FastMCP = FastMCP("hermod", instructions=INSTRUCTIONS, auth=auth)
+    mcp: FastMCP = FastMCP(
+        "hermod", instructions=INSTRUCTIONS, auth=auth, middleware=[_FailureLog()]
+    )
 
     @mcp.tool(title="Liveness check", annotations=_READ)
     def ping() -> str:
@@ -388,9 +421,9 @@ def _register_content(mcp: FastMCP, content: ContentLoader) -> None:
 def _register_store(mcp: FastMCP, service: ContextService) -> None:
     """Register the project store's ops as tools.
 
-    Discovery and creation only: a listing per layer, a create per layer, the two direction ops,
-    and the map's three. Everything addressed by a uuid that already exists is a tool on the
-    memory layer (``get_memory``, the ``edit_memory_body`` family,
+    Discovery and creation only: a listing per layer, the two searches, a create per layer, the
+    two direction ops, and the map's three. Everything addressed by a uuid that already exists is
+    a tool on the memory layer (``get_memory``, the ``edit_memory_body`` family,
     ``edit_memory_metadata``, ``soft_delete_memory``), because those
     already act on these rows, so nothing here duplicates one. The three ops with no code behind
     them (``§ ensure-context-dir``, ``§ update-context-index``, ``§ check-entry-size``) get no
@@ -439,6 +472,80 @@ def _register_store(mcp: FastMCP, service: ContextService) -> None:
         and tenant-scoped; archived/deleted entries are excluded.
         """
         return [_entry(entry) for entry in service.list_agent_context(project=project, agent=agent)]
+
+    def _page(page: ContextPage) -> dict[str, Any]:
+        hits = []
+        for hit in page.hits:
+            row = {
+                "uuid": hit.uuid,
+                "project": hit.project,
+                "scope": hit.scope.value,
+                "theme": hit.theme,
+                "content_summary": hit.content_summary,
+                "tags": hit.tags,
+                "created_date": hit.created_date,
+                "modified_date": hit.modified_date,
+            }
+            if hit.line is not None:
+                row |= {"matched_in": hit.matched_in, "line": hit.line}
+            else:
+                row["snippet"] = hit.snippet
+            hits.append(row)
+        return {"total": page.total, "hits": hits}
+
+    @mcp.tool(title="Search project context by words", annotations=_READ)
+    def search_context(
+        text: Annotated[
+            str, Field(description="What to find, in your own words; at most 1000 characters.")
+        ],
+        project: SearchProject = None,
+        agent: SearchAgent = None,
+        tag: SearchTag = None,
+        limit: SearchLimit = DEFAULT_LIMIT,
+    ) -> dict[str, Any]:
+        """Find context entries holding any of the words, best match first.
+
+        Shared entries; with `agent`, that agent's own too. Never maps. Returns {total, hits},
+        each hit with uuid, project, scope, theme, summary, tags and a snippet. Read a body with
+        Munnin's get_memory(uuid). For an exact pattern or several wordings, use grep_context.
+        """
+        return _page(
+            service.search_context(text=text, project=project, agent=agent, tag=tag, limit=limit)
+        )
+
+    @mcp.tool(title="Search project context by regular expression", annotations=_READ)
+    def grep_context(
+        pattern: Annotated[
+            str,
+            Field(
+                description="PostgreSQL regular expression, at most 500 characters; ^ and $ "
+                "match at line ends."
+            ),
+        ],
+        case_sensitive: Annotated[
+            bool, Field(description="False (default) treats upper and lower case alike.")
+        ] = False,
+        project: SearchProject = None,
+        agent: SearchAgent = None,
+        tag: SearchTag = None,
+        limit: SearchLimit = DEFAULT_LIMIT,
+    ) -> dict[str, Any]:
+        """Find context entries whose theme, summary, tags or text match a pattern, newest first.
+
+        The same entries as search_context. Returns {total, hits}, each hit with the entry's
+        metadata, matched_in and the matching line. A pattern running past 3 seconds is stopped.
+        Read a body with Munnin's get_memory(uuid). For your own words, use search_context.
+        """
+        return _page(
+            service.grep_context(
+                pattern=pattern,
+                case_sensitive=case_sensitive,
+                project=project,
+                agent=agent,
+                tag=tag,
+                limit=limit,
+            )
+        )
 
     @mcp.tool(title="Create a shared context entry", annotations=_WRITE)
     def create_shared_context_entry(

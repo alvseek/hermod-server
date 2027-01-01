@@ -110,8 +110,20 @@ async def test_index_replaces_the_coding_lane_with_addressable_rows() -> None:
 async def test_index_leaves_every_other_section_as_the_default_has_it() -> None:
     default = await _call(CALL)
     index = await _call({**CALL, "reasoning": "index"})
-    del default["coding_lane"], index["coding_lane_index"]
+    del default["coding_lane"], index["coding_lane_index"], index["anchor_hash"]
     assert index == default
+
+
+async def test_index_carries_the_hash_of_the_always_on_block() -> None:
+    repo = _repository()
+    service = AwakeningService(lambda: repo)
+    before = service.coding_permanent_layer()["hash"]
+    assert service.awaken(**CALL, reasoning="index")["anchor_hash"] == before
+    assert (await _call({**CALL, "reasoning": "index"}))["anchor_hash"] == before
+
+    repo.coding_lane.return_value = repo.coding_lane.return_value[:1]
+    after = service.awaken(**CALL, reasoning="index")["anchor_hash"]
+    assert after == service.coding_permanent_layer()["hash"] != before
 
 
 async def test_an_unknown_reasoning_form_is_refused() -> None:
@@ -219,6 +231,13 @@ def test_awaken_coder_loads_whole_rules_only_with_the_bodies_flag() -> None:
     assert "`--bodies` — load every reasoning rule whole." in text
     assert "with `--bodies`, leave `reasoning` out of both and every rule arrives whole" in text
     assert "With `--bodies`, read `coding_lane`, `shared.reasoning` and `reasoning` instead" in text
+
+
+def test_awaken_coder_reports_an_old_anchor_and_leaves_renewing_it_to_the_user() -> None:
+    text = _served("awaken-coder", "software-architect")
+    assert "first hash with Munnin’s `shared.anchor_hash`" in text
+    assert "second with Hermod’s `anchor_hash`" in text
+    assert "`/anchor-coding-memory` renews it. Don’t run it yourself." in text
 
 
 def test_an_empty_coding_lane_still_loads_munnins_index() -> None:

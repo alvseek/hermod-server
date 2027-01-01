@@ -244,7 +244,8 @@ def _register_awakening(mcp: FastMCP, awakening: AwakeningService) -> None:
             Field(
                 description="bodies (default) returns whole coding rules under coding_lane. "
                 "index returns one {uuid, name, conclusion} row per rule under "
-                "coding_lane_index instead; read a body with Munnin's get_memory(uuid)."
+                "coding_lane_index instead; read a body with Munnin's get_memory(uuid). "
+                "It also returns anchor_hash, the current hash of coding_permanent_layer."
             ),
         ] = "bodies",
     ) -> dict[str, Any]:

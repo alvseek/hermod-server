@@ -88,7 +88,9 @@ class AwakeningService:
         ``coding_lane``, as every existing caller expects. ``index`` returns one
         ``{uuid, name, conclusion}`` row per rule under ``coding_lane_index`` instead and omits
         ``coding_lane``, so one key never carries two shapes; a caller reads a body with
-        Munnin's ``get_memory(uuid)``.
+        Munnin's ``get_memory(uuid)``. With the index comes ``anchor_hash``, the hash of
+        ``coding_permanent_layer()``, as Munnin sends its own: an agent compares both with the
+        ones in its installed always-on file and so knows whether that copy is old.
         """
         if reasoning not in ("bodies", "index"):
             raise ValueError(f"unknown reasoning form: {reasoning}")
@@ -123,7 +125,10 @@ class AwakeningService:
 
         lane = repo.coding_lane()
         coding = (
-            {"coding_lane_index": [_coding_index_row(pattern) for pattern in lane]}
+            {
+                "coding_lane_index": [_coding_index_row(pattern) for pattern in lane],
+                "anchor_hash": _always_on_block(lane)["hash"],
+            }
             if reasoning == "index"
             else {"coding_lane": [_pattern_row(pattern) for pattern in lane]}
         )
@@ -160,42 +165,43 @@ class AwakeningService:
 
     def coding_permanent_layer(self) -> dict[str, object]:
         """Project the current workspace's active coding rules into an always-on block."""
-        parts: list[str] = []
-        skipped: list[str] = []
-        newest = ""
-        # Preserve title order and use the persisted UUID to break ties.
-        lane = sorted(
-            self._repository_for().coding_lane(),
-            key=lambda pattern: (pattern.title or pattern.uuid, pattern.uuid),
-        )
-        for pattern in lane:
-            title = pattern.title or pattern.uuid
-            # The same derivation as the index rows, so a file line and an index line agree.
-            conclusion = _final_conclusion(pattern.full_content or "")
-            if not conclusion:
-                skipped.append(title)
-                continue
-            if conclusion.casefold().startswith(_NONE_DECLARED):
-                continue
-            # The record id in brackets keeps the rule fetchable from the installed file alone;
-            # an untitled rule already shows its id as the heading.
-            heading = f"{title} ({_short_id(pattern.uuid)})" if pattern.title else title
-            parts.append(f"### {heading}\n{conclusion}")
-            newest = max(newest, pattern.modified_date or pattern.created_date or "")
-
-        content = "\n\n".join(parts)
-        return {
-            "version": newest[:10],
-            "hash": hashlib.sha256(content.encode("utf-8")).hexdigest()[:12],
-            "content": content,
-            "skipped": skipped,
-        }
+        return _always_on_block(self._repository_for().coding_lane())
 
 
 # --- the row shapers ------------------------------------------------------------------
 #
 # One shaper per entity, so the payload's field names live in a single place and the entities
 # keep their own.
+
+
+def _always_on_block(lane: Sequence[CodingPattern]) -> dict[str, object]:
+    """The coding rules' titles and conclusions as one block, with its date and hash."""
+    parts: list[str] = []
+    skipped: list[str] = []
+    newest = ""
+    # Preserve title order and use the persisted UUID to break ties.
+    for pattern in sorted(lane, key=lambda each: (each.title or each.uuid, each.uuid)):
+        title = pattern.title or pattern.uuid
+        # The same derivation as the index rows, so a file line and an index line agree.
+        conclusion = _final_conclusion(pattern.full_content or "")
+        if not conclusion:
+            skipped.append(title)
+            continue
+        if conclusion.casefold().startswith(_NONE_DECLARED):
+            continue
+        # The record id in brackets keeps the rule fetchable from the installed file alone;
+        # an untitled rule already shows its id as the heading.
+        heading = f"{title} ({_short_id(pattern.uuid)})" if pattern.title else title
+        parts.append(f"### {heading}\n{conclusion}")
+        newest = max(newest, pattern.modified_date or pattern.created_date or "")
+
+    content = "\n\n".join(parts)
+    return {
+        "version": newest[:10],
+        "hash": hashlib.sha256(content.encode("utf-8")).hexdigest()[:12],
+        "content": content,
+        "skipped": skipped,
+    }
 
 
 def _pattern_row(pattern: CodingPattern) -> dict[str, object]:

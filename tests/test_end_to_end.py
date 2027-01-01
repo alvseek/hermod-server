@@ -344,6 +344,7 @@ async def test_awaken_coder_returns_the_coding_lane_as_bodies_or_as_an_index(
     async with Client(live_server, auth=TOKEN) as client:
         bodies = (await client.call_tool("awaken_coder", call)).data
         index = (await client.call_tool("awaken_coder", {**call, "reasoning": "index"})).data
+        block = (await client.call_tool("coding_permanent_layer", {})).data
 
     assert "coding_lane_index" not in bodies
     assert [row["title"] for row in bodies["coding_lane"]] == [
@@ -357,5 +358,6 @@ async def test_awaken_coder_returns_the_coding_lane_as_bodies_or_as_an_index(
             "conclusion": "A component receives facts about its container.",
         }
     ]
+    assert index.pop("anchor_hash") == block["hash"]
     del bodies["coding_lane"], index["coding_lane_index"]
     assert index == bodies
